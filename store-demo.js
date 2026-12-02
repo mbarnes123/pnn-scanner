@@ -1,0 +1,91 @@
+/* Demo store: made-up bags, kept in this browser only.
+   Tabs on the same device stay in sync (BroadcastChannel), nothing leaves the device. */
+(function () {
+  'use strict';
+
+  // Made-up group names with roughly the 2026 sizes. Bag IDs are invented; no child or partner data.
+  var ORGS = [['Group A', 75], ['Group B', 40], ['Group C', 30], ['Group D', 75], ['Group E', 53], ['Group F', 38], ['Group G', 320], ['Group H', 46], ['Group I', 15], ['Group J', 24], ['Group K', 230], ['Group L', 105], ['Group M', 60], ['Group N', 160], ['Group O', 28], ['Group P', 69], ['Group Q', 87], ['Group R', 103], ['Group S', 262]];
+  // The six codes on the label test sheet, so it can be scanned here.
+  var TEST = [
+    ['PNN26-TEST1', 'Group A'], ['PNN26-TEST2', 'Group I'], ['PNN26-TEST3', 'Group M'],
+    ['PNN26-TEST4', 'Group S'], ['PNN26-TEST5', 'Group G'], ['PNN26-TEST6', 'Group K']
+  ];
+  var KEY = 'pnn-demo-v1';
+
+  function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+
+  function makeRoster() {
+    var r = rng(20261214), A = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', seen = {}, rows = [], seq = 0;
+    TEST.forEach(function (t) { rows.push({ id: t[0], seq: String(++seq), org: t[1] }); seen[t[0]] = 1; });
+    ORGS.forEach(function (o) {
+      for (var i = 0; i < o[1] - (o[0] === 'Group S' ? 6 : 0); i++) {
+        var id;
+        do { id = 'PNN26-'; for (var k = 0; k < 5; k++) id += A[Math.floor(r() * A.length)]; } while (seen[id]);
+        seen[id] = 1;
+        rows.push({ id: id, seq: String(++seq), org: o[0] });
+      }
+    });
+    return rows;
+  }
+
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.st) return s; } catch (e) {}
+    return { st: {}, log: [] };
+  }
+  function save(state) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  window.PNNDemoStore = function () {
+    var state = load(), subs = [], chan = null, simTimer = null, roster = makeRoster();
+    try { chan = new BroadcastChannel('pnn-demo'); } catch (e) {}
+
+    function emit(changes) { subs.forEach(function (cb) { cb(changes); }); }
+    if (chan) chan.onmessage = function (ev) {
+      var m = ev.data || {};
+      if (m.type === 'set') { state.st[m.id] = m.v; emit([[m.id, m.v]]); }
+      if (m.type === 'reset') { state = load(); emit(null); }
+    };
+
+    function apply(id, s, by, from) {
+      var v = { s: s, t: Date.now(), by: by };
+      state.st[id] = v;
+      state.log.push({ id: id, from: from, to: s, by: by, t: v.t });
+      if (state.log.length > 6000) state.log = state.log.slice(-6000);
+      save(state);
+      if (chan) chan.postMessage({ type: 'set', id: id, v: v });
+      emit([[id, v]]);
+    }
+
+    return {
+      kind: 'demo',
+      init: function () { return Promise.resolve({ roster: roster }); },
+      subscribe: function (cb) {
+        subs.push(cb);
+        cb(Object.keys(state.st).map(function (id) { return [id, state.st[id]]; }), true);
+        return function () { subs = subs.filter(function (x) { return x !== cb; }); };
+      },
+      getStatus: function (id) { return Promise.resolve(state.st[id] || null); },
+      setStatus: function (id, s, by, from) { apply(id, s, by, from); return Promise.resolve(); },
+      onPending: function () {},
+      onRound: function () {},
+      uploadRoster: function () { return Promise.reject(new Error('The demo uses made-up bags only.')); },
+      resetAll: function () {
+        state = { st: {}, log: [] }; save(state);
+        if (chan) chan.postMessage({ type: 'reset' });
+        emit(null); return Promise.resolve();
+      },
+      exportLog: function () { return Promise.resolve(state.log.slice()); },
+      // Demo only: moves random bags along so the live list has something to show.
+      simulate: function (on, speedMs) {
+        clearInterval(simTimer); simTimer = null;
+        if (!on) return;
+        simTimer = setInterval(function () {
+          for (var n = 0; n < 3; n++) {
+            var b = roster[Math.floor(Math.random() * roster.length)];
+            var cur = (state.st[b.id] || { s: 0 }).s;
+            if (cur < 3) apply(b.id, cur + 1, 'Simulator', cur);
+          }
+        }, speedMs || 400);
+      }
+    };
+  };
+})();

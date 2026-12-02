@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3d4fd6">
+<meta name="robots" content="noindex,nofollow">
+<title>PNN Bag Scanner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--BODY-->
+<header class="top">
+  <div class="wrap">
+    <h1><button id="home-btn" type="button"><span id="event-name">Bag scanner</span></button></h1>
+    <span class="demo-tag" id="demo-tag">DEMO</span>
+    <span class="net"><span class="dot" id="netdot"></span><span id="nettext"></span></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="loading" class="hidden" style="color:var(--muted)">Loading bags…</p>
+
+  <section id="view-home" class="home">
+    <div class="card hidden" id="preview-note" style="margin-bottom:14px">
+      <h2>Demo with made-up bags</h2>
+      <p>Type a station name, tap Hand out, then tap Take photo and snap a code on the label test sheet (or type TEST1). Then open the Live list. To watch colors change on their own, open Setup at the bottom and turn on Simulate scanning.</p>
+    </div>
+    <div class="station">
+      <label for="station">Station</label>
+      <input id="station" placeholder="e.g. Bagger table 2" autocomplete="off" maxlength="40">
+    </div>
+    <div class="modes" id="modes"></div>
+    <p class="foot">Organizer: <a href="#" id="setup-link">setup, station QR codes and export</a></p>
+  </section>
+
+  <section id="view-scan" class="scan hidden">
+    <div class="scanhead">
+      <button class="back" id="back" type="button">‹ Back</button>
+      <span class="sw" id="scan-sw"></span>
+      <div><h2 id="scan-title"></h2><p id="scan-sub"></p></div>
+    </div>
+    <div class="cam">
+      <video id="video" playsinline muted></video>
+      <div class="aim"></div>
+      <div class="msg hidden" id="cam-msg"><div><div id="cam-msg-text"></div><button id="cam-retry" type="button">Try the camera again</button></div></div>
+    </div>
+    <div class="result idle" id="result"></div>
+    <form class="tools" id="manual" autocomplete="off">
+      <input id="manual-id" placeholder="Type code, e.g. K7M2Q" inputmode="latin" autocapitalize="characters" spellcheck="false">
+      <button type="submit">Enter</button>
+      <label class="btn" style="display:inline-block">Take photo<input id="photo" type="file" accept="image/*" capture="environment" class="hidden"></label>
+      <button type="button" id="undo">Undo last</button>
+    </form>
+    <div class="recent hidden" id="recent"><h3>This station’s recent scans</h3><ol id="recent-list"></ol></div>
+  </section>
+
+  <section id="view-list" class="list hidden">
+    <div class="summary">
+      <button class="sum s0bg" id="sum0" type="button"><b>0</b><span>Not started</span></button>
+      <button class="sum s1bg" id="sum1" type="button"><b>0</b><span>Shopping</span></button>
+      <button class="sum s2bg" id="sum2" type="button"><b>0</b><span>Filled</span></button>
+      <button class="sum s3bg" id="sum3" type="button"><b>0</b><span>Complete</span></button>
+    </div>
+    <div class="bar"><i id="bar3" class="s3bg"></i><i id="bar2" class="s2bg"></i><i id="bar1" class="s1bg"></i><i id="bar0" class="s0bg"></i></div>
+    <div class="pct" id="pct"></div>
+    <div class="filters">
+      <select id="f-org" aria-label="Organization"></select>
+      <input id="f-q" placeholder="Find bag # or code" autocomplete="off" spellcheck="false">
+      <button class="btn" id="f-compact" type="button">Fit to screen</button>
+    </div>
+    <div class="longest hidden" id="longest"></div>
+    <div id="orgs"></div>
+  </section>
+
+  <section id="view-setup" class="setup hidden">
+    <div class="card"><h2>Mode</h2><p id="setup-mode"></p></div>
+    <div class="card" id="sim-card">
+      <h2>Try the live list</h2>
+      <p>Turn this on, then open the live list. Random bags move along every moment so you can watch the colors change.</p>
+      <label><input type="checkbox" id="sim"> Simulate scanning</label>
+    </div>
+    <div class="card noprint" id="roster-card">
+      <h2>Bag list</h2>
+      <p>Choose the CSV export of the “Labels 2026” tab. Only the bag ID, bag number and organization are uploaded. Names stay on this device.</p>
+      <div class="acts"><label class="btn primary">Choose CSV<input id="roster-file" type="file" accept=".csv,text/csv" class="hidden"></label></div>
+    </div>
+    <div class="card" id="qr-card">
+      <h2>Station QR codes</h2>
+      <p>Print these and tape one at each station. Scanning one with the phone’s camera opens the right screen.</p>
+      <div class="qrs" id="qrs"></div>
+    </div>
+    <div class="card noprint">
+      <h2>After the event</h2>
+      <div class="acts">
+        <button class="btn" id="export" type="button">Download status CSV</button>
+        <button class="btn danger" id="reset" type="button">Set every bag back to Not started</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-nokey" class="setup hidden">
+    <div class="card">
+      <h2>Open the link from the organizer</h2>
+      <p>This scanner needs the event link (or a station QR code). If you have the event key, type it here.</p>
+      <form id="key-form" class="acts"><input id="key-input" class="btn" style="flex:1" placeholder="Event key" autocomplete="off"><button class="btn primary">Open</button></form>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg"><div class="dlg">
+  <h3 id="dlg-title"></h3><div class="id" id="dlg-id"></div>
+  <div class="row" id="dlg-status"></div>
+  <div style="font-size:14px;color:var(--muted)">Change status (for fixing mistakes)</div>
+  <div class="set" id="dlg-set"></div>
+  <button class="btn close" id="dlg-close" type="button">Close</button>
+</div></dialog>
+<div class="toast hidden" id="toast"></div>
+<!--/BODY-->
+<script src="config.js"></script>
+<script src="vendor/jsQR.js"></script>
+<script src="store-demo.js"></script>
+<script src="store-firebase.js"></script>
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+}
+</script>
+</body>
+</html>

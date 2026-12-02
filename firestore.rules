@@ -1,0 +1,10 @@
+rules_version = '2';
+// Only phones that open the event link (which carries the event key) can read or write.
+// Replace EVENT_KEY_HERE with the event key before publishing these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /events/{key}/{rest=**} {
+      allow read, write: if request.auth != null && key == "EVENT_KEY_HERE";
+    }
+  }
+}
