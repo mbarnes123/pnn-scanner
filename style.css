@@ -144,3 +144,26 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .qrs figure img{display:block;width:130px;height:130px;image-rendering:pixelated}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;max-width:calc(100% - 32px)}
 @media print{header.top,.noprint{display:none}}
+
+/* card details: dialog, hover card, detail rows */
+.cardinfo{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;line-height:1.5}
+.cardinfo .ag{font-weight:600;margin-bottom:2px}
+.cardinfo .ln span{color:var(--muted)}
+.cardinfo .muted{color:var(--muted);font-size:14px}
+.pop{position:fixed;z-index:40;width:270px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 8px 28px rgba(0,0,0,.22);pointer-events:none}
+.pop .pt{font-weight:700;margin-bottom:4px}
+.pop .cardinfo{border:0;padding:0;margin:8px 0 4px;font-size:14px}
+.pop .id{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--muted)}
+.rowswrap{display:none;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.details .rowswrap{display:block}
+.details .tiles{display:none}
+table.rows{border-collapse:collapse;width:100%;font-size:14px}
+table.rows th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.rows td{padding:7px 10px;border-top:1px solid var(--line);white-space:nowrap}
+table.rows tbody tr:first-child td{border-top:0}
+table.rows tr.drow{cursor:pointer}
+table.rows tr.drow:hover{background:var(--bg)}
+table.rows tr.hit{outline:3px solid var(--ink);outline-offset:-3px}
+table.rows .num{font-weight:700}
+table.rows .mono{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted);font-size:13px}
+@media print{.pop{display:none}}

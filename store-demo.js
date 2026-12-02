@@ -14,15 +14,31 @@
 
   function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
 
+  // Made-up card details (no names) so the detail view has something to show.
+  var AGES = ['Newborn', '6 mos', '1 yr', '2 yrs', '3 yrs', '4 yrs', '5 yrs', '6 yrs', '7 yrs', '8 yrs', '9 yrs', '10 yrs', '11 yrs', '12 yrs', '13 yrs', '14 yrs', '15 yrs', '16 yrs', '17 yrs', 'Adult'];
+  var SIZES = ['0-3M', '6-9M', '12M', '2T', '3T', '4T', '5T', 'Kids 6-7 (youth S)', 'Kids 8 (youth M)', 'Kids 8', 'Kids 10-12 (youth L)', 'Kids 10-12 (youth L)', 'Kids 14-16 (youth XL)', 'Adult S', 'Adult S', 'Adult M', 'Adult M', 'Adult L', 'Adult XL', 'Adult L'];
+  function details(r, row) {
+    var a = Math.floor(r() * AGES.length);
+    row.age = AGES[a]; row.size = SIZES[a];
+    row.gender = r() < 0.49 ? 'Girl' : r() < 0.97 ? 'Boy' : 'Neutral';
+    var b = r(); row.book = b < 0.9 ? 'English' : b < 0.97 ? 'Spanish' : 'Either';
+    return row;
+  }
+
   function makeRoster() {
     var r = rng(20261214), A = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', seen = {}, rows = [], seq = 0;
-    TEST.forEach(function (t) { rows.push({ id: t[0], seq: String(++seq), org: t[1] }); seen[t[0]] = 1; });
+    // Same made-up details as the printed test sheet.
+    var TD = [['7 yrs', 'Girl', 'Kids 6-7 (youth S)', 'Spanish'], ['16 yrs', 'Boy', 'Kids 14-16 (youth XL)', 'English'], ['10 mos', 'Boy', '12M', 'English'],
+      ['3 yrs', 'Girl', '3T', 'Either'], ['14 yrs', 'Boy', 'Adult M', 'English'], ['5 yrs', 'Girl', '5T', 'English']];
+    TEST.forEach(function (t, i) {
+      rows.push({ id: t[0], seq: String(++seq), org: t[1], age: TD[i][0], gender: TD[i][1], size: TD[i][2], book: TD[i][3] }); seen[t[0]] = 1;
+    });
     ORGS.forEach(function (o) {
       for (var i = 0; i < o[1] - (o[0] === 'Group S' ? 6 : 0); i++) {
         var id;
         do { id = 'PNN26-'; for (var k = 0; k < 5; k++) id += A[Math.floor(r() * A.length)]; } while (seen[id]);
         seen[id] = 1;
-        rows.push({ id: id, seq: String(++seq), org: o[0] });
+        rows.push(details(r, { id: id, seq: String(++seq), org: o[0] }));
       }
     });
     return rows;

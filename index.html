@@ -67,7 +67,8 @@
     <div class="pct" id="pct"></div>
     <div class="filters">
       <select id="f-org" aria-label="Organization"></select>
-      <input id="f-q" placeholder="Find bag # or code" autocomplete="off" spellcheck="false">
+      <input id="f-q" placeholder="Find bag #, code, size or language" autocomplete="off" spellcheck="false">
+      <button class="btn" id="f-mode" type="button">Show details</button>
       <button class="btn" id="f-compact" type="button">Fit to screen</button>
     </div>
     <div class="longest hidden" id="longest"></div>
@@ -83,7 +84,7 @@
     </div>
     <div class="card noprint" id="roster-card">
       <h2>Bag list</h2>
-      <p>Choose the CSV export of the “Labels 2026” tab. Only the bag ID, bag number and organization are uploaded. Names stay on this device.</p>
+      <p>Choose the CSV export of the “Labels 2026” tab. Uploaded: bag ID, bag number, organization, age, gender, pajama size and book language. Names, rooms, families and preferences stay on this device.</p>
       <div class="acts"><label class="btn primary">Choose CSV<input id="roster-file" type="file" accept=".csv,text/csv" class="hidden"></label></div>
     </div>
     <div class="card" id="qr-card">
@@ -112,10 +113,17 @@
 <dialog id="dlg"><div class="dlg">
   <h3 id="dlg-title"></h3><div class="id" id="dlg-id"></div>
   <div class="row" id="dlg-status"></div>
+  <div class="cardinfo" id="dlg-card"></div>
   <div style="font-size:14px;color:var(--muted)">Change status (for fixing mistakes)</div>
   <div class="set" id="dlg-set"></div>
   <button class="btn close" id="dlg-close" type="button">Close</button>
 </div></dialog>
+<div class="pop hidden" id="pop" aria-hidden="true">
+  <div class="pt" id="pop-title"></div>
+  <span class="chip" id="pop-status"></span>
+  <div class="cardinfo" id="pop-card"></div>
+  <div class="id" id="pop-id"></div>
+</div>
 <div class="toast hidden" id="toast"></div>
 <!--/BODY-->
 <script src="config.js"></script>

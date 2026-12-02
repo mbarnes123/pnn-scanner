@@ -282,6 +282,48 @@
 
   function bagLine(bag) { return '#' + bag.seq + '  •  ' + bag.org; }
 
+  // ---------- card details (same rules as the printed label) ----------
+  var BOOK_LEVELS = [[2, 'Baby'], [4, 'Pre-K'], [7, 'Grades K-2'], [10, 'Grades 3-5'], [13, 'Grades 6-8'], [17, 'Grades 9-12'], [999, 'Ages 18-22']];
+  function ageYears(age) {
+    var a = String(age || '').trim().toLowerCase();
+    if (!a) return null;
+    if (a === 'adult') return 18;
+    if (a.indexOf('mo') >= 0 || a === 'newborn') return 0;
+    var m = a.match(/^(\d+)/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+  function bookLevel(age) {
+    var n = ageYears(age);
+    if (n === null) return '';
+    for (var i = 0; i < BOOK_LEVELS.length; i++) if (n <= BOOK_LEVELS[i][0]) return BOOK_LEVELS[i][1];
+    return '';
+  }
+  function hasDetails(bag) { return !!(bag && (bag.age || bag.gender || bag.size || bag.book)); }
+  function ageGender(bag) { return [bag.age, bag.gender].filter(Boolean).join('  •  '); }
+  // One line per table, in the order the bagger walks them.
+  function cardLines(bag) {
+    var n = ageYears(bag.age), teen = n !== null && n >= 13;
+    return [
+      ['Blanket', n === null ? '' : n <= 2 ? 'Baby' : n <= 13 ? 'Big Kid' : 'Teen/Young Adult'],
+      [teen ? 'Teen' : 'Stuffed animal', n === null ? '' : n <= 2 ? 'Baby safe (no eyes)' : n <= 12 ? 'Any' : 'Hat & gloves'],
+      ['Book', [bookLevel(bag.age), bag.book].filter(Boolean).join('  •  ')],
+      ['Pajamas', bag.size || '']
+    ];
+  }
+  function cardText(bag) {
+    return (ageGender(bag) + ' ' + cardLines(bag).map(function (l) { return l[0] + ' ' + l[1]; }).join(' ')).toUpperCase();
+  }
+  // Fills a box with the label-style card: age • gender, then the four table lines.
+  function fillCard(box, bag) {
+    box.textContent = '';
+    if (!hasDetails(bag)) { box.appendChild(el('div', 'muted', 'No card details loaded for this bag.')); return; }
+    box.appendChild(el('div', 'ag', ageGender(bag)));
+    cardLines(bag).forEach(function (l) {
+      var r = el('div', 'ln'); r.appendChild(el('span', null, l[0] + ': ')); r.appendChild(el('b', null, l[1] || '—'));
+      box.appendChild(r);
+    });
+  }
+
   function handleCode(raw) {
     var id = normalize(raw);
     if (!id) { beep('bad'); setResult('bad', { big: 'Not a bag code', line: 'This QR code isn’t one of our bag labels.', id: String(raw).slice(0, 60) }); return Promise.resolve(); }
@@ -355,7 +397,8 @@
   }
 
   // ---------- live list ----------
-  var tiles = new Map(), listBuilt = false, filter = { org: '', st: [true, true, true, true], q: '' };
+  var tiles = new Map(), rows = new Map(), listBuilt = false, filter = { org: '', st: [true, true, true, true], q: '' };
+  var listMode = ls('pnn-listmode') === 'details' ? 'details' : 'tiles';
 
   function buildList() {
     var box = $('#orgs'); box.textContent = ''; tiles.clear();
@@ -377,16 +420,77 @@
         tl.appendChild(t); tiles.set(b.id, t);
       });
       sec.appendChild(tl);
+      sec.appendChild(buildRows(o));
       o.el = sec; o.cnt = cnt; o.mb = mb;
       box.appendChild(sec);
     });
-    box.onclick = function (e) { var t = e.target.closest('.tile'); if (t) openBag(t.dataset.id); };
+    box.onclick = function (e) { var t = e.target.closest('.tile, .drow'); if (t) openBag(t.dataset.id); };
+    wireHover(box);
     listBuilt = true;
+  }
+
+  var COLS = ['#', 'Status', 'Age  •  Gender', 'Blanket', 'Stuffed animal', 'Book', 'Pajamas', 'Bag ID'];
+  function buildRows(o) {
+    var wrap = el('div', 'rowswrap'), tb = el('table', 'rows'), th = el('thead'), hr = el('tr');
+    COLS.forEach(function (c) { hr.appendChild(el('th', null, c)); });
+    th.appendChild(hr); tb.appendChild(th);
+    var body = el('tbody');
+    o.bags.forEach(function (b) {
+      var s = statusOf(b.id), tr = el('tr', 'drow'), lines = cardLines(b);
+      tr.dataset.id = b.id; tr.tabIndex = 0;
+      tr.appendChild(el('td', 'num', '#' + b.seq));
+      var st = el('td'), chip = el('span', 'chip s' + s + 'bg', STATUS[s]); st.appendChild(chip); tr.appendChild(st);
+      tr.appendChild(el('td', null, ageGender(b)));
+      lines.forEach(function (l, i) { tr.appendChild(el('td', null, (i === 1 && l[0] === 'Teen' ? 'Teen: ' : '') + l[1])); });
+      tr.appendChild(el('td', 'mono', b.id));
+      tr._chip = chip; tr._txt = cardText(b);
+      body.appendChild(tr); rows.set(b.id, tr);
+    });
+    tb.appendChild(body); wrap.appendChild(tb);
+    return wrap;
+  }
+  function paintRow(id, st) {
+    var r = rows.get(id); if (!r) return;
+    r._chip.className = 'chip s' + st + 'bg'; r._chip.textContent = STATUS[st];
+  }
+  function setListMode(m) {
+    listMode = m; ls('pnn-listmode', m);
+    document.body.classList.toggle('details', m === 'details');
+    $('#f-mode').textContent = m === 'details' ? 'Show tiles' : 'Show details';
+    $('#f-compact').classList.toggle('hidden', m === 'details');
+    hidePop();
+  }
+
+  // ---------- hover card on tiles (mouse only; a tap opens the full dialog) ----------
+  var canHover = window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)').matches : false;
+  function hidePop() { var p = $('#pop'); if (p) p.classList.add('hidden'); }
+  function showPop(t) {
+    var bag = roster.get(t.dataset.id); if (!bag) return;
+    var p = $('#pop'), s = statusOf(bag.id), v = statuses.get(bag.id);
+    $('#pop-title').textContent = bagLine(bag);
+    var st = $('#pop-status'); st.className = 'chip s' + s + 'bg';
+    st.textContent = STATUS[s] + (v && v.t ? ', ' + ago(v.t) : '');
+    fillCard($('#pop-card'), bag);
+    $('#pop-id').textContent = bag.id;
+    p.classList.remove('hidden');
+    var r = t.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    var y = r.bottom + 8;
+    if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 8);
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+  }
+  function wireHover(box) {
+    if (!canHover) return;
+    box.addEventListener('mouseover', function (e) {
+      var t = e.target.closest('.tile'); if (t) showPop(t); else hidePop();
+    });
+    box.addEventListener('mouseleave', hidePop);
+    window.addEventListener('scroll', hidePop, { passive: true });
   }
 
   function renderList() {
     if (!listBuilt) buildList();
-    tiles.forEach(function (t, id) { paintTile(t, statusOf(id), false); });
+    tiles.forEach(function (t, id) { paintTile(t, statusOf(id), false); paintRow(id, statusOf(id)); });
     applyFilter();
     renderCounts();
   }
@@ -427,18 +531,22 @@
   }
 
   function applyFilter() {
-    var q = filter.q.trim().toUpperCase();
-    var hit = null;
+    var q = filter.q.trim().toUpperCase().replace(/\s+/g, ' ');
+    var hit = null, exact = false;
+    // A bag number or code jumps to that bag. Anything else (a size, "Spanish", "Teen") narrows the list.
+    if (q) roster.forEach(function (b) { if (b.id === q || b.id.slice(6) === q || b.seq === q.replace(/^#/, '')) exact = true; });
+    var words = !exact && q.length >= 2 ? q.split(' ') : null;
     orgs.forEach(function (o) {
       var any = false;
       var orgOk = !filter.org || filter.org === o.name;
       o.bags.forEach(function (b) {
-        var t = tiles.get(b.id), s = statusOf(b.id);
+        var t = tiles.get(b.id), r = rows.get(b.id), s = statusOf(b.id);
         var vis = orgOk && filter.st[s];
-        var match = q && (b.id === q || b.id.slice(6) === q || b.seq === q.replace(/^#/, ''));
-        t.classList.toggle('hit', !!match);
-        if (match && !hit) hit = t;
-        t.classList.toggle('hidden', !vis && !match);
+        var match = exact && (b.id === q || b.id.slice(6) === q || b.seq === q.replace(/^#/, ''));
+        if (words && vis) vis = words.every(function (w) { return r._txt.indexOf(w) >= 0; });
+        t.classList.toggle('hit', !!match); r.classList.toggle('hit', !!match);
+        if (match && !hit) hit = listMode === 'details' ? r : t;
+        t.classList.toggle('hidden', !vis && !match); r.classList.toggle('hidden', !vis && !match);
         if (vis || match) any = true;
       });
       o.el.classList.toggle('hidden', !any);
@@ -453,6 +561,7 @@
     $('#dlg-title').textContent = '#' + bag.seq + '  ' + bag.org;
     $('#dlg-id').textContent = id;
     $('#dlg-status').textContent = STATUS[s] + (v && v.t ? ', ' + ago(v.t) + (v.by ? ' by ' + v.by : '') : '');
+    fillCard($('#dlg-card'), bag);
     var set = $('#dlg-set'); set.textContent = '';
     STATUS.forEach(function (name, i) {
       var b = el('button', 's' + i + 'bg', name);
@@ -483,6 +592,7 @@
       statuses.set(c[0], c[1]);
       var t = tiles.get(c[0]);
       if (t) paintTile(t, c[1].s, !initial);
+      paintRow(c[0], c[1].s);
     });
     if (view === 'list') {
       clearTimeout(onChanges._t);
@@ -558,6 +668,8 @@
     var rows = parseCSV(text.replace(/^﻿/, ''));
     var head = (rows.shift() || []).map(function (h) { return h.trim().toLowerCase(); });
     var iId = head.indexOf('bagid'), iSeq = head.indexOf('seq'), iOrg = head.indexOf('org');
+    var iAge = head.indexOf('age'), iGen = head.indexOf('gender'), iSize = head.indexOf('size'), iBook = head.indexOf('book');
+    function col(r, i) { return i >= 0 ? String(r[i] || '').trim() : ''; }
     if (iId < 0 || iOrg < 0) throw new Error('The file needs BagID and Org columns (export the "Labels 2026" tab as CSV).');
     var out = [], seen = {};
     rows.forEach(function (r) {
@@ -565,8 +677,8 @@
       if (!id) return;
       if (seen[id]) throw new Error('Bag ID ' + id + ' appears twice.');
       seen[id] = 1;
-      // Only these three columns are kept. Names and every other column are dropped here, on this device.
-      out.push({ id: id, seq: iSeq >= 0 ? String(r[iSeq] || '').trim() : '', org: String(r[iOrg] || '').trim() });
+      // Only these columns are kept. Names, rooms, families, preferences and every other column are dropped here, on this device.
+      out.push({ id: id, seq: col(r, iSeq), org: col(r, iOrg), age: col(r, iAge), gender: col(r, iGen), size: col(r, iSize), book: col(r, iBook) });
     });
     return out;
   }
@@ -585,7 +697,7 @@
         var rows = rosterFromCSV(txt);
         if (!rows.length) throw new Error('No bag IDs found in that file.');
         var n = new Set(rows.map(function (r) { return r.org; })).size;
-        if (!confirm('Load ' + rows.length + ' bags in ' + n + ' organizations? Only bag ID, number and organization are sent. Names stay on this device.')) return;
+        if (!confirm('Load ' + rows.length + ' bags in ' + n + ' organizations? Sent: bag ID, number, organization, age, gender, pajama size and book language. Names, rooms, families and preferences stay on this device.')) return;
         return store.uploadRoster(rows).then(function () { toast('Loaded ' + rows.length + ' bags. Reloading…'); setTimeout(function () { location.reload(); }, 1200); });
       }).catch(function (err) { toast(err.message || String(err), 6000); });
       e.target.value = '';
@@ -654,6 +766,8 @@
     };
     if (ls('pnn-compact')) { document.body.classList.add('compact'); $('#f-compact').textContent = 'Show numbers'; }
     $('#dlg-close').onclick = closeDlg;
+    $('#f-mode').onclick = function () { setListMode(listMode === 'details' ? 'tiles' : 'details'); applyFilter(); };
+    setListMode(listMode);
     $('#key-form').onsubmit = function (e) {
       e.preventDefault();
       var k = $('#key-input').value.trim();

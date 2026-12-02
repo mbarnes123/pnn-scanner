@@ -1,7 +1,7 @@
 /* Live store: Cloud Firestore.
    Data layout (everything sits under the event key, which only people with the link know):
      events/{key}/meta/config      { round }              bump the round to start over
-     events/{key}/meta/roster      { tsv, count }         "bagId \t seq \t org" per line, never names
+     events/{key}/meta/roster      { tsv, count }         "bagId \t seq \t org \t age \t gender \t size \t book" per line, never names
      events/{key}/r{round}/s0..s15 { "PNN26-XXXXX": { s, t, ct, by } }   current status, 16 shards
      events/{key}/log/{auto}       { id, from, to, by, round, t, ct }   every scan, for the record
    Scanners read one shard per scan; only live-list screens listen to all 16 shards. */
@@ -98,7 +98,8 @@
           }, function () {});
           var tsv = r && r.exists() ? (r.data().tsv || '') : '';
           var rows = tsv.split('\n').filter(Boolean).map(function (l) {
-            var p = l.split('\t'); return { id: p[0], seq: p[1] || '', org: p[2] || '' };
+            var p = l.split('\t');
+            return { id: p[0], seq: p[1] || '', org: p[2] || '', age: p[3] || '', gender: p[4] || '', size: p[5] || '', book: p[6] || '' };
           });
           return { roster: rows, round: round };
         });
@@ -134,7 +135,7 @@
       onRound: function (cb) { roundCbs.push(cb); },
       uploadRoster: function (rows) {
         var tsv = rows.map(function (r) {
-          return [r.id, r.seq, r.org].map(function (x) { return String(x || '').replace(/[\t\n\r]/g, ' '); }).join('\t');
+          return [r.id, r.seq, r.org, r.age, r.gender, r.size, r.book].map(function (x) { return String(x || '').replace(/[\t\n\r]/g, ' '); }).join('\t');
         }).join('\n');
         return F.setDoc(F.doc(db, 'events', key, 'meta', 'roster'), { tsv: tsv, count: rows.length, updated: F.serverTimestamp() });
       },
