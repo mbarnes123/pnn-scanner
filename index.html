@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#3d4fd6">
 <meta name="robots" content="noindex,nofollow">
-<title>PNN Bag Scanner</title>
+<title>PNN Tote Scanner</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,19 +13,19 @@
 <!--BODY-->
 <header class="top">
   <div class="wrap">
-    <h1><button id="home-btn" type="button"><span id="event-name">Bag scanner</span></button></h1>
+    <h1><button id="home-btn" type="button"><span id="event-name">Tote scanner</span></button></h1>
     <span class="demo-tag" id="demo-tag">DEMO</span>
     <span class="net"><span class="dot" id="netdot"></span><span id="nettext"></span></span>
   </div>
 </header>
 
 <main class="wrap">
-  <p id="loading" class="hidden" style="color:var(--muted)">Loading bags…</p>
+  <p id="loading" class="hidden" style="color:var(--muted)">Loading totes…</p>
 
   <section id="view-home" class="home">
     <div class="card hidden" id="preview-note" style="margin-bottom:14px">
-      <h2>Demo with made-up bags</h2>
-      <p>Tap Bagging site, then Take photo and snap a code on the label test sheet (or type TEST1). Then open the Live list. To watch colors change on their own, open Setup at the bottom and turn on Simulate scanning.</p>
+      <h2>Demo with made-up totes</h2>
+      <p>Tap Collection table, then Take photo and snap a code on the label test sheet (or type TEST1). Then open the Live list. To watch colors change on their own, open Setup at the bottom and turn on Simulate scanning.</p>
     </div>
     <div class="daycard hidden" id="day-card">
       <div class="daylabel">Scanning for</div>
@@ -35,7 +35,7 @@
     <h2 class="sect">Where are you?</h2>
     <div class="modes" id="modes"></div>
     <div class="flow" aria-hidden="true">
-      <span class="chip s0bg">Not started</span><i>›</i><span class="chip s1bg">Shopping</span><i>›</i><span class="chip s2bg">Filled</span><i>›</i><span class="chip s3bg">Complete</span>
+      <span class="chip s0bg">Out</span><i>›</i><span class="chip s1bg">Collected</span><i>›</i><span class="chip s3bg">Bagged</span>
     </div>
     <div class="more" id="more"></div>
     <p class="foot">Organizer: <a href="#" id="setup-link">setup, event days, QR codes and export</a></p>
@@ -64,17 +64,17 @@
 
   <section id="view-list" class="list hidden">
     <div class="summary">
-      <button class="sum s0bg" id="sum0" type="button"><b>0</b><span>Not started</span></button>
-      <button class="sum s1bg" id="sum1" type="button"><b>0</b><span>Shopping</span></button>
-      <button class="sum s2bg" id="sum2" type="button"><b>0</b><span>Filled</span></button>
-      <button class="sum s3bg" id="sum3" type="button"><b>0</b><span>Complete</span></button>
+      <button class="sum s0bg" id="sum0" type="button"><b>0</b><span>Out</span></button>
+      <button class="sum s1bg" id="sum1" type="button"><b>0</b><span>Collected</span></button>
+      <button class="sum s2bg hidden" id="sum2" type="button"><b>0</b><span>Unused</span></button>
+      <button class="sum s3bg" id="sum3" type="button"><b>0</b><span>Bagged</span></button>
     </div>
     <div class="bar"><i id="bar3" class="s3bg"></i><i id="bar2" class="s2bg"></i><i id="bar1" class="s1bg"></i><i id="bar0" class="s0bg"></i></div>
     <div class="pct" id="pct"></div>
     <div class="filters">
       <select id="f-day" aria-label="Event day"></select>
       <select id="f-org" aria-label="Organization"></select>
-      <input id="f-q" placeholder="Find bag #, code, size or language" autocomplete="off" spellcheck="false">
+      <input id="f-q" placeholder="Find tote #, code, size or language" autocomplete="off" spellcheck="false">
       <button class="btn" id="f-mode" type="button">Show details</button>
       <button class="btn" id="f-compact" type="button">Fit to screen</button>
     </div>
@@ -86,17 +86,17 @@
     <div class="card"><h2>Mode</h2><p id="setup-mode"></p></div>
     <div class="card" id="sim-card">
       <h2>Try the live list</h2>
-      <p>Turn this on, then open the live list. Random bags move along every moment so you can watch the colors change.</p>
+      <p>Turn this on, then open the live list. Random totes move along every moment so you can watch the colors change.</p>
       <label><input type="checkbox" id="sim"> Simulate scanning</label>
     </div>
     <div class="card noprint" id="roster-card">
-      <h2>Bag list</h2>
-      <p>Choose the CSV export of the “Labels 2026” tab. Uploaded: bag ID, bag number, organization, age, gender, pajama size and book language. Names, rooms, families and preferences stay on this device.</p>
+      <h2>Tote list</h2>
+      <p>Choose the CSV export of the “Labels 2026” tab. Uploaded: tote ID, tote number, organization, age, gender, pajama size and book language. Names, rooms, families and preferences stay on this device.</p>
       <div class="acts"><label class="btn primary">Choose CSV<input id="roster-file" type="file" accept=".csv,text/csv" class="hidden"></label></div>
     </div>
     <div class="card noprint hidden" id="days-card">
       <h2>Event days</h2>
-      <p>Which day each organization’s bags are filled. Every phone and the live list follow this.</p>
+      <p>Which day each organization’s totes are filled. Every phone and the live list follow this.</p>
       <table class="daystable"><tbody id="days-table"></tbody></table>
       <p id="days-totals"></p>
       <div class="acts"><button class="btn primary" id="days-save" type="button">Save event days</button></div>
@@ -110,7 +110,7 @@
       <h2>After the event</h2>
       <div class="acts">
         <button class="btn" id="export" type="button">Download status CSV</button>
-        <button class="btn danger" id="reset" type="button">Set every bag back to Not started</button>
+        <button class="btn danger" id="reset" type="button">Set every tote back to Out</button>
       </div>
     </div>
   </section>

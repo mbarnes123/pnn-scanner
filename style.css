@@ -111,7 +111,7 @@ header.top h1 button{background:none;border:0;padding:0;font-weight:700}
 
 /* list */
 .list{padding:12px 0 60px}
-.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .sum{border-radius:12px;padding:10px 12px;border:0;text-align:left}
 .sum b{display:block;font-size:26px;line-height:1.1}
 .sum span{font-size:13px;font-weight:600}

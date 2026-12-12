@@ -103,7 +103,7 @@
           for (var n = 0; n < 3; n++) {
             var b = roster[Math.floor(Math.random() * roster.length)];
             var cur = (state.st[b.id] || { s: 0 }).s;
-            if (cur < 3) apply(b.id, cur + 1, 'Simulator', cur);
+            if (cur < 3) apply(b.id, cur === 0 ? 1 : 3, 'Simulator', cur);
           }
         }, speedMs || 400);
       }

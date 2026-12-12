@@ -2,17 +2,20 @@
 (function () {
   'use strict';
 
-  var STATUS = ['Not started', 'Shopping', 'Filled', 'Complete'];
-  // Two scan sites. The bagging site sends an empty bag out (Shopping). The collection table takes it back
-  // filled (Filled), and a second scan there, or the Checked button, marks it Complete.
+  // A tote goes Out (grey), comes back to the collection table (Collected, yellow), then is checked at the
+  // bagging site (Bagged, green). Status 2 is no longer used; any old 2 reads as Collected.
+  var STATUS = ['Out', 'Collected', 'Collected', 'Bagged'];
+  var USED = [0, 1, 3];
+  function norm(s) { s = s | 0; return s === 2 ? 1 : s; }
+  // Two scan sites, in the order a tote reaches them.
   var MODES = {
-    bag:     { to: 1, title: 'Bagging site', short: 'Bagging', sub: 'Scan each empty bag as a volunteer takes it. Marks it Shopping.', sw: 's1bg', icon: '1' },
-    collect: { to: 2, title: 'Collection table', short: 'Collection', sub: 'Scan each bag that comes back filled. Marks it Filled. Scan again, or tap Checked, to mark it Complete.', sw: 's3bg', icon: '2' },
-    look:    { to: null, title: 'Look up', short: 'Look up', sub: 'Scan to see where a bag is. Changes nothing.', sw: 'lookbg', icon: '?' }
+    collect: { to: 1, title: 'Collection table', sub: 'Scan each tote that comes back filled. Marks it Collected.', sw: 's1bg', icon: '1' },
+    bag:     { to: 3, title: 'Bagging site', sub: 'Scan each tote before bagging. Marks it Bagged.', sw: 's3bg', icon: '2' },
+    look:    { to: null, title: 'Look up', sub: 'Scan to see where a tote is. Changes nothing.', sw: 'lookbg', icon: '?' }
   };
-  var OLD_MODES = { out: 'bag', fill: 'collect', qc: 'collect' }; // station QR codes printed before Dec 12
+  var OLD_MODES = { out: 'collect', fill: 'collect', qc: 'bag' }; // station links from before Dec 12
   // Event days. Which organization is filled on which day is kept with the bag list (Setup > Event days).
-  var DEFAULT_DAYS = { days: [{ id: 'all', label: 'All bags' }], assign: {} };
+  var DEFAULT_DAYS = { days: [{ id: 'all', label: 'All totes' }], assign: {} };
   var ID_RE = /PNN26-[A-Z0-9]{5}/;
 
   var CFG = window.PNN_CONFIG || {};
@@ -56,7 +59,7 @@
     return Math.floor(m / 60) + 'h ' + (m % 60) + 'm ago';
   }
   function clock(t) { return t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; }
-  function statusOf(id) { var v = statuses.get(id); return v ? v.s : 0; }
+  function statusOf(id) { var v = statuses.get(id); return v ? norm(v.s) : 0; }
   function normalize(raw) {
     var m = String(raw || '').toUpperCase().replace(/\s+/g, '').match(ID_RE);
     return m ? m[0] : null;
@@ -135,7 +138,7 @@
     if (p.get('d') && p.get('d') !== day) { chooseDay(p.get('d'), true); buildHome(); }
     if (v === 'scan') {
       var m = OLD_MODES[p.get('m')] || p.get('m');
-      mode = MODES[m] ? m : 'bag';
+      mode = MODES[m] ? m : 'collect';
       if (day === 'all') chooseDay(defaultDay(), true);
       openScan();
       return show('scan');
@@ -163,10 +166,10 @@
         dbox.appendChild(b);
       });
       var cur = day === 'all' ? defaultDay() : day;
-      $('#day-info').textContent = roster.size ? dayBags(cur) + ' bags: ' + dayOrgs(cur).join(', ') : '';
+      $('#day-info').textContent = roster.size ? dayBags(cur) + ' totes: ' + dayOrgs(cur).join(', ') : '';
     }
     var box = $('#modes'); box.textContent = '';
-    ['bag', 'collect'].forEach(function (k) {
+    ['collect', 'bag'].forEach(function (k) {
       var m = MODES[k], b = el('button', 'mode site');
       var sw = el('span', 'sw ' + m.sw, m.icon), tx = el('div');
       tx.appendChild(el('b', null, m.title)); tx.appendChild(el('span', null, m.sub));
@@ -175,8 +178,8 @@
       box.appendChild(b);
     });
     var more = $('#more'); more.textContent = '';
-    [['▦', 'Live list', 'Every bag, colored by where it is', function () { go('list'); }],
-     ['?', 'Look up a bag', 'Scan to see where it is', function () { go('scan', { m: 'look' }); }]].forEach(function (x) {
+    [['▦', 'Live list', 'Every tote, colored by where it is', function () { go('list'); }],
+     ['?', 'Look up a tote', 'Scan to see where it is', function () { go('scan', { m: 'look' }); }]].forEach(function (x) {
       var b = el('button', 'mini'); b.type = 'button';
       b.appendChild(el('span', 'ic', x[0]));
       var t = el('div'); t.appendChild(el('b', null, x[1])); t.appendChild(el('span', null, x[2])); b.appendChild(t);
@@ -312,7 +315,7 @@
 
   function setResult(kind, o) {
     var r = $('#result'); r.className = 'result ' + kind; r.textContent = '';
-    if (kind === 'idle') { r.textContent = 'Point the camera at a bag’s QR code.'; return; }
+    if (kind === 'idle') { r.textContent = 'Point the camera at a tote’s QR code.'; return; }
     r.appendChild(el('div', 'big', o.big));
     if (o.line) r.appendChild(el('div', 'line', o.line));
     if (o.id) r.appendChild(el('div', 'id', o.id));
@@ -359,7 +362,7 @@
   // Fills a box with the label-style card: age • gender, then the four table lines.
   function fillCard(box, bag) {
     box.textContent = '';
-    if (!hasDetails(bag)) { box.appendChild(el('div', 'muted', 'No card details loaded for this bag.')); return; }
+    if (!hasDetails(bag)) { box.appendChild(el('div', 'muted', 'No card details loaded for this tote.')); return; }
     box.appendChild(el('div', 'ag', ageGender(bag)));
     cardLines(bag).forEach(function (l) {
       var r = el('div', 'ln'); r.appendChild(el('span', null, l[0] + ': ')); r.appendChild(el('b', null, l[1] || '—'));
@@ -369,13 +372,13 @@
 
   function handleCode(raw, anyDay) {
     var id = normalize(raw);
-    if (!id) { beep('bad'); setResult('bad', { big: 'Not a bag code', line: 'This QR code isn’t one of our bag labels.', id: String(raw).slice(0, 60) }); return Promise.resolve(); }
+    if (!id) { beep('bad'); setResult('bad', { big: 'Not a tote code', line: 'This QR code isn’t one of our tote labels.', id: String(raw).slice(0, 60) }); return Promise.resolve(); }
     var bag = roster.get(id);
-    if (!bag) { beep('bad'); setResult('bad', { big: 'Not on the bag list', line: 'Set this bag aside and show it to the organizer.', id: id }); return Promise.resolve(); }
+    if (!bag) { beep('bad'); setResult('bad', { big: 'Not on the tote list', line: 'Set this tote aside and show it to the organizer.', id: id }); return Promise.resolve(); }
     busy = true;
     var m = MODES[mode];
     return store.getStatus(id).then(function (cur) {
-      var c = cur ? cur.s : 0;
+      var c = cur ? norm(cur.s) : 0;
       var other = multiDay() && !inDay(bag);
       if (m.to === null) {
         beep('ok');
@@ -385,23 +388,12 @@
       if (other && !anyDay) {
         beep('warn');
         setResult('warn', {
-          big: 'This bag is for ' + dayLabel(dayOfBag(bag)), line: bagLine(bag) + '. Nothing changed. Set it aside unless the organizer says otherwise.', id: id,
+          big: 'This tote is for ' + dayLabel(dayOfBag(bag)), line: bagLine(bag) + '. Nothing changed. Set it aside unless the organizer says otherwise.', id: id,
           acts: [['Record it anyway', function () { busy = true; handleCode(id, true); }]]
         });
         return;
       }
       var r = m.to;
-      if (mode === 'collect' && c >= 2) {
-        // Back at the collection table after it was marked Filled: this scan is the check.
-        var just = recent.some(function (x) { return x.id === id && x.to === 2 && Date.now() - x.t < 10000; });
-        if (c === 2 && just) {
-          beep('warn');
-          setResult('warn', { big: 'Already Filled', line: bagLine(bag) + '. Tap Checked once it’s been looked over.', id: id,
-            acts: [['Checked, mark Complete', function () { commit(id, bag, 3, 2, false); }]] });
-          return;
-        }
-        r = 3;
-      }
       if (c === r) {
         beep('warn');
         setResult('warn', { big: 'Already ' + STATUS[r], line: bagLine(bag) + '. Nothing changed.', id: id });
@@ -428,13 +420,10 @@
       recent.unshift({ id: id, bag: bag, to: to, t: Date.now() });
       recent = recent.slice(0, 8);
       renderRecent();
-      var skipped = !forced && to - from > 1 && !(to === 3 && from === 2);
-      var note = skipped ? (to === 2 ? '. It was never scanned at the bagging site, that’s OK.' : '. It skipped a step, that’s OK.') : forced ? '. Set back.' : '';
+      var skipped = !forced && to === 3 && from === 0;
+      var note = skipped ? '. It was never scanned at the collection table, that’s OK.' : forced ? '. Set back.' : '';
       beep(skipped ? 'warn' : 'ok');
-      setResult(skipped ? 'warn' : 'ok', {
-        big: STATUS[to], line: bagLine(bag) + note, id: id,
-        acts: to === 2 && mode === 'collect' ? [['Checked, mark Complete', function () { commit(id, bag, 3, 2, false); }]] : null
-      });
+      setResult(skipped ? 'warn' : 'ok', { big: STATUS[to], line: bagLine(bag) + note, id: id });
     });
   }
 
@@ -583,7 +572,7 @@
       o.bags.forEach(function (b) { c[statusOf(b.id)]++; });
       for (var i = 0; i < 4; i++) tot[i] += c[i];
       var n = o.bags.length;
-      o.cnt.textContent = c[3] + ' of ' + n + ' complete' + (c[1] ? '  •  ' + c[1] + ' shopping' : '') + (c[2] ? '  •  ' + c[2] + ' filled' : '');
+      o.cnt.textContent = c[3] + ' of ' + n + ' bagged' + (c[1] ? '  •  ' + c[1] + ' collected' : '');
       for (var j = 0; j < 4; j++) o.mb.children[j].style.width = (100 * c[j] / n) + '%';
     });
     var n = tot[0] + tot[1] + tot[2] + tot[3], all = n || 1;
@@ -591,25 +580,11 @@
       $('#sum' + k + ' b').textContent = tot[k];
       $('#bar' + k).style.width = (100 * tot[k] / all) + '%';
     }
-    $('#pct').textContent = Math.round(100 * tot[3] / all) + '% complete  •  ' + n + ' bags' + (multiDay() ? '  •  ' + dayLabel(day) : '');
+    $('#pct').textContent = Math.round(100 * tot[3] / all) + '% bagged  •  ' + n + ' totes' + (multiDay() ? '  •  ' + dayLabel(day) : '');
     renderLongest();
   }
 
-  function renderLongest() {
-    var box = $('#longest'), out = [];
-    statuses.forEach(function (v, id) { if (v.s === 1 && v.t && roster.has(id) && inDay(roster.get(id))) out.push([id, v.t]); });
-    out.sort(function (a, b) { return a[1] - b[1]; });
-    out = out.filter(function (x) { return Date.now() - x[1] > 15 * 60 * 1000; }).slice(0, 6);
-    box.textContent = '';
-    box.classList.toggle('hidden', !out.length);
-    if (!out.length) return;
-    box.appendChild(el('b', null, 'Out shopping more than 15 minutes'));
-    out.forEach(function (x) {
-      var bag = roster.get(x[0]), b = el('button', null, '#' + bag.seq + ' ' + bag.org + ', ' + ago(x[1]));
-      b.onclick = function () { openBag(x[0]); };
-      box.appendChild(b); box.appendChild(el('br'));
-    });
-  }
+  function renderLongest() { $('#longest').classList.add('hidden'); } // no timer: a tote that's Out was never scanned
 
   function applyFilter() {
     var q = filter.q.trim().toUpperCase().replace(/\s+/g, ' ');
@@ -637,7 +612,7 @@
   }
 
   function openBag(id) {
-    var bag = roster.get(id), v = statuses.get(id), s = v ? v.s : 0;
+    var bag = roster.get(id), v = statuses.get(id), s = v ? norm(v.s) : 0;
     var d = $('#dlg');
     $('#dlg-title').textContent = '#' + bag.seq + '  ' + bag.org;
     $('#dlg-day').textContent = multiDay() ? dayLabel(dayOfBag(bag)) : '';
@@ -645,8 +620,8 @@
     $('#dlg-status').textContent = STATUS[s] + (v && v.t ? ', ' + ago(v.t) + (v.by ? ' at ' + v.by : '') : '');
     fillCard($('#dlg-card'), bag);
     var set = $('#dlg-set'); set.textContent = '';
-    STATUS.forEach(function (name, i) {
-      var b = el('button', 's' + i + 'bg', name);
+    USED.forEach(function (i) {
+      var name = STATUS[i], b = el('button', 's' + i + 'bg', name);
       b.disabled = i === s;
       if (i === s) b.style.opacity = '.4';
       b.onclick = function () {
@@ -671,9 +646,9 @@
     if (changes === null) { statuses.clear(); if (view === 'list') renderList(); return; }
     changes.forEach(function (c) {
       statuses.set(c[0], c[1]);
-      var t = tiles.get(c[0]);
-      if (t) paintTile(t, c[1].s, !initial);
-      paintRow(c[0], c[1].s);
+      var t = tiles.get(c[0]), st = norm(c[1].s);
+      if (t) paintTile(t, st, !initial);
+      paintRow(c[0], st);
     });
     if (view === 'list') {
       clearTimeout(onChanges._t);
@@ -710,8 +685,8 @@
   }
   function renderSetup() {
     $('#setup-mode').textContent = isDemo
-      ? 'Demo mode: made-up bags, saved on this device only. Nothing is shared between phones yet.'
-      : 'Live mode: scans are shared through Firebase. Roster: ' + roster.size + ' bags in ' + orgs.length + ' organizations.';
+      ? 'Demo mode: made-up totes, saved on this device only. Nothing is shared between phones yet.'
+      : 'Live mode: scans are shared through Firebase. Roster: ' + roster.size + ' totes in ' + orgs.length + ' organizations.';
     $('#roster-card').classList.toggle('hidden', isDemo);
     $('#qr-card').classList.toggle('hidden', !!window.PNN_PREVIEW);
     $('#export').classList.toggle('hidden', !!window.PNN_PREVIEW);
@@ -749,7 +724,7 @@
       days.forEach(function (d) { var op = el('option', null, d.label); op.value = d.id; sel.appendChild(op); });
       sel.value = dayOfOrg(o.name); td.appendChild(sel); tr.appendChild(td); tb.appendChild(tr);
     });
-    var tot = $('#days-totals'); tot.textContent = days.map(function (d) { return d.label + ': ' + dayBags(d.id) + ' bags'; }).join('  •  ');
+    var tot = $('#days-totals'); tot.textContent = days.map(function (d) { return d.label + ': ' + dayBags(d.id) + ' totes'; }).join('  •  ');
   }
   function saveDaysCard() {
     var a = {};
@@ -808,8 +783,8 @@
         var rows = rosterFromCSV(txt);
         if (!rows.length) throw new Error('No bag IDs found in that file.');
         var n = new Set(rows.map(function (r) { return r.org; })).size;
-        if (!confirm('Load ' + rows.length + ' bags in ' + n + ' organizations? Sent: bag ID, number, organization, age, gender, pajama size and book language. Names, rooms, families and preferences stay on this device.')) return;
-        return store.uploadRoster(rows).then(function () { toast('Loaded ' + rows.length + ' bags. Reloading…'); setTimeout(function () { location.reload(); }, 1200); });
+        if (!confirm('Load ' + rows.length + ' totes in ' + n + ' organizations? Sent: tote ID, number, organization, age, gender, pajama size and book language. Names, rooms, families and preferences stay on this device.')) return;
+        return store.uploadRoster(rows).then(function () { toast('Loaded ' + rows.length + ' totes. Reloading…'); setTimeout(function () { location.reload(); }, 1200); });
       }).catch(function (err) { toast(err.message || String(err), 6000); });
       e.target.value = '';
     };
@@ -817,18 +792,18 @@
     $('#reset').onclick = function () {
       var b = $('#reset');
       if (Date.now() - armed > 6000) {
-        armed = Date.now(); b.textContent = 'Tap again to reset every bag on every phone';
-        setTimeout(function () { if (Date.now() - armed >= 6000) b.textContent = 'Set every bag back to Not started'; }, 6100);
+        armed = Date.now(); b.textContent = 'Tap again to reset every tote on every phone';
+        setTimeout(function () { if (Date.now() - armed >= 6000) b.textContent = 'Set every tote back to Out'; }, 6100);
         return;
       }
-      armed = 0; b.textContent = 'Set every bag back to Not started';
-      store.resetAll().then(function () { toast('All bags are back to Not started.'); });
+      armed = 0; b.textContent = 'Set every tote back to Out';
+      store.resetAll().then(function () { toast('All totes are back to Out.'); });
     };
     $('#export').onclick = function () {
       var lines = ['BagID,Seq,Org,Day,Status,Changed,By'];
       roster.forEach(function (b, id) {
         var v = statuses.get(id);
-        lines.push([id, b.seq, '"' + b.org.replace(/"/g, '""') + '"', '"' + dayLabel(dayOfBag(b)) + '"', STATUS[v ? v.s : 0], v && v.t ? new Date(v.t).toISOString() : '', '"' + (v && v.by || '').replace(/"/g, '""') + '"'].join(','));
+        lines.push([id, b.seq, '"' + b.org.replace(/"/g, '""') + '"', '"' + dayLabel(dayOfBag(b)) + '"', STATUS[v ? norm(v.s) : 0], v && v.t ? new Date(v.t).toISOString() : '', '"' + (v && v.by || '').replace(/"/g, '""') + '"'].join(','));
       });
       download('pnn-bag-status.csv', lines.join('\n'));
     };
@@ -862,10 +837,10 @@
     $('#cam-retry').onclick = startCamera;
     for (var i = 0; i < 4; i++) (function (i) {
       $('#sum' + i).onclick = function () {
-        var allOn = filter.st.every(Boolean);
+        var allOn = USED.every(function (j) { return filter.st[j]; });
         if (allOn) filter.st = [false, false, false, false];
         filter.st[i] = allOn ? true : !filter.st[i];
-        if (!filter.st.some(Boolean)) filter.st = [true, true, true, true];
+        if (!USED.some(function (j) { return filter.st[j]; })) filter.st = [true, true, true, true];
         applyFilter();
       };
     })(i);
@@ -894,7 +869,7 @@
     wire();
     var p = params();
     var wantDemo = p.get('demo') === '1' || !CFG.firebase;
-    $('#event-name').textContent = CFG.eventName || 'Bag scanner';
+    $('#event-name').textContent = CFG.eventName || 'Tote scanner';
     $('#preview-note').classList.toggle('hidden', !window.PNN_PREVIEW);
     if (!wantDemo) {
       eventKey = p.get('k') || ls('pnn-key') || '';
@@ -922,7 +897,7 @@
       chooseDay(p.get('d') || rememberedDay() || defaultDay());
       if (day === 'all') chooseDay(defaultDay());
       buildHome();
-      if (!roster.size && !isDemo) toast('No bags loaded yet. Open Setup to load the bag list.', 6000);
+      if (!roster.size && !isDemo) toast('No totes loaded yet. Open Setup to load the tote list.', 6000);
       store.onPending(function (n) { pendingCount = n; renderNet(); });
       store.onRound(function () { undoStack = []; recent = []; renderRecent(); });
       if (isDemo) ensureSub(true);
