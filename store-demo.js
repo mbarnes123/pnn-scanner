@@ -52,6 +52,10 @@
 
   window.PNNDemoStore = function () {
     var state = load(), subs = [], chan = null, simTimer = null, roster = makeRoster();
+    // Made-up groups G, I, O and S stand in for the four organizations filled on the first day.
+    var days = { days: [{ id: '2026-12-13', label: 'Sun Dec 13' }, { id: '2026-12-14', label: 'Mon Dec 14' }],
+      assign: { 'Group G': '2026-12-13', 'Group I': '2026-12-13', 'Group O': '2026-12-13', 'Group S': '2026-12-13' } };
+    try { var sd = JSON.parse(localStorage.getItem(KEY + '-days') || 'null'); if (sd && sd.days) days = sd; } catch (e) {}
     try { chan = new BroadcastChannel('pnn-demo'); } catch (e) {}
 
     function emit(changes) { subs.forEach(function (cb) { cb(changes); }); }
@@ -73,7 +77,8 @@
 
     return {
       kind: 'demo',
-      init: function () { return Promise.resolve({ roster: roster }); },
+      init: function () { return Promise.resolve({ roster: roster, days: days }); },
+      saveDays: function (cfg) { days = cfg; try { localStorage.setItem(KEY + '-days', JSON.stringify(cfg)); } catch (e) {} return Promise.resolve(); },
       subscribe: function (cb) {
         subs.push(cb);
         cb(Object.keys(state.st).map(function (id) { return [id, state.st[id]]; }), true);

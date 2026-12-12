@@ -3,18 +3,23 @@
   'use strict';
 
   var STATUS = ['Not started', 'Shopping', 'Filled', 'Complete'];
+  // Two scan sites. The bagging site sends an empty bag out (Shopping). The collection table takes it back
+  // filled (Filled), and a second scan there, or the Checked button, marks it Complete.
   var MODES = {
-    out:  { to: 1, title: 'Hand out', sub: 'Scan each bag as it goes to a bagger. Marks it Shopping.', sw: 's1bg', icon: '1' },
-    fill: { to: 2, title: 'Filled', sub: 'Scan each bag handed back with its items. Marks it Filled.', sw: 's2bg', icon: '2' },
-    qc:   { to: 3, title: 'Quality check', sub: 'Scan after checking a bag. Marks it Complete.', sw: 's3bg', icon: '3' },
-    look: { to: null, title: 'Look up', sub: 'Scan to see where a bag is. Changes nothing.', sw: 'lookbg', icon: '?' }
+    bag:     { to: 1, title: 'Bagging site', short: 'Bagging', sub: 'Scan each empty bag as a volunteer takes it. Marks it Shopping.', sw: 's1bg', icon: '1' },
+    collect: { to: 2, title: 'Collection table', short: 'Collection', sub: 'Scan each bag that comes back filled. Marks it Filled. Scan again, or tap Checked, to mark it Complete.', sw: 's3bg', icon: '2' },
+    look:    { to: null, title: 'Look up', short: 'Look up', sub: 'Scan to see where a bag is. Changes nothing.', sw: 'lookbg', icon: '?' }
   };
+  var OLD_MODES = { out: 'bag', fill: 'collect', qc: 'collect' }; // station QR codes printed before Dec 12
+  // Event days. Which organization is filled on which day is kept with the bag list (Setup > Event days).
+  var DEFAULT_DAYS = { days: [{ id: 'all', label: 'All bags' }], assign: {} };
   var ID_RE = /PNN26-[A-Z0-9]{5}/;
 
   var CFG = window.PNN_CONFIG || {};
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var store, roster = new Map(), orgs = [], statuses = new Map();
-  var view = 'home', mode = null, station = '', eventKey = '', isDemo = true;
+  var view = 'home', mode = null, eventKey = '', isDemo = true;
+  var days = DEFAULT_DAYS.days, assign = {}, day = 'all';
 
   // ---------- small helpers ----------
   function ls(k, v) {
@@ -56,6 +61,31 @@
     var m = String(raw || '').toUpperCase().replace(/\s+/g, '').match(ID_RE);
     return m ? m[0] : null;
   }
+
+  // ---------- event days ----------
+  function setDays(cfg) {
+    cfg = cfg && cfg.days && cfg.days.length ? cfg : DEFAULT_DAYS;
+    days = cfg.days; assign = cfg.assign || {};
+  }
+  function lastDay() { return days[days.length - 1].id; }
+  function dayOfOrg(org) { return assign[org] && dayById(assign[org]) ? assign[org] : lastDay(); }
+  function dayOfBag(b) { return dayOfOrg(b.org); }
+  function dayById(id) { for (var i = 0; i < days.length; i++) if (days[i].id === id) return days[i]; return null; }
+  function dayLabel(id) { var d = dayById(id); return d ? d.label : id === 'all' ? 'Both days' : ''; }
+  function multiDay() { return days.length > 1; }
+  function inDay(b, d) { d = d || day; return !multiDay() || d === 'all' || dayOfBag(b) === d; }
+  function todayStr() { var n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); }
+  function defaultDay() {
+    if (!multiDay()) return days[0].id;
+    var today = todayStr();
+    for (var i = 0; i < days.length; i++) if (days[i].id >= today) return days[i].id;
+    return lastDay();
+  }
+  function chooseDay(d, remember) {
+    day = d === 'all' && multiDay() ? 'all' : dayById(d) ? d : defaultDay();
+    if (remember) ls('pnn-day', day + '|' + todayStr()); // a phone's choice lasts for the day it was made
+  }
+  function rememberedDay() { var v = (ls('pnn-day') || '').split('|'); return v[1] === todayStr() ? v[0] : ''; }
 
   // ---------- sound + buzz ----------
   var actx = null;
@@ -102,9 +132,11 @@
     var p = params();
     var v = p.get('v') || 'home';
     if (!store) return;
+    if (p.get('d') && p.get('d') !== day) { chooseDay(p.get('d'), true); buildHome(); }
     if (v === 'scan') {
-      mode = MODES[p.get('m')] ? p.get('m') : 'out';
-      if (!station) { go('home'); toast('Type a station name first.'); return; }
+      var m = OLD_MODES[p.get('m')] || p.get('m');
+      mode = MODES[m] ? m : 'bag';
+      if (day === 'all') chooseDay(defaultDay(), true);
       openScan();
       return show('scan');
     }
@@ -117,30 +149,39 @@
   });
 
   // ---------- home ----------
+  function dayBags(d) { var n = 0; roster.forEach(function (b) { if (inDay(b, d)) n++; }); return n; }
+  function dayOrgs(d) { return orgs.filter(function (o) { return o.name !== 'Test sheet' && inDay(o.bags[0], d); }).map(function (o) { return o.name; }); }
   function buildHome() {
+    // Which day this phone is scanning for.
+    var dbox = $('#days'); dbox.textContent = '';
+    $('#day-card').classList.toggle('hidden', !multiDay());
+    if (multiDay()) {
+      days.forEach(function (d) {
+        var b = el('button', 'seg' + (d.id === day ? ' on' : ''), d.label);
+        b.type = 'button'; b.setAttribute('aria-pressed', d.id === day ? 'true' : 'false');
+        b.onclick = function () { chooseDay(d.id, true); nav.set('d', day); buildHome(); };
+        dbox.appendChild(b);
+      });
+      var cur = day === 'all' ? defaultDay() : day;
+      $('#day-info').textContent = roster.size ? dayBags(cur) + ' bags: ' + dayOrgs(cur).join(', ') : '';
+    }
     var box = $('#modes'); box.textContent = '';
-    ['out', 'fill', 'qc', 'look'].forEach(function (k) {
-      var m = MODES[k], b = el('button', 'mode');
+    ['bag', 'collect'].forEach(function (k) {
+      var m = MODES[k], b = el('button', 'mode site');
       var sw = el('span', 'sw ' + m.sw, m.icon), tx = el('div');
       tx.appendChild(el('b', null, m.title)); tx.appendChild(el('span', null, m.sub));
       b.appendChild(sw); b.appendChild(tx);
-      b.onclick = function () {
-        if (!saveStation()) return;
-        go('scan', { m: k });
-      };
+      b.onclick = function () { go('scan', { m: k }); };
       box.appendChild(b);
     });
-    var lb = el('button', 'mode'), lsw = el('span', 'sw s0bg', '▦'), ltx = el('div');
-    ltx.appendChild(el('b', null, 'Live list')); ltx.appendChild(el('span', null, 'Every bag, colored by where it is. Updates by itself.'));
-    lb.appendChild(lsw); lb.appendChild(ltx);
-    lb.onclick = function () { go('list'); };
-    box.appendChild(lb);
-    $('#station').value = station;
-  }
-  function saveStation() {
-    var v = $('#station').value.trim().slice(0, 40);
-    if (!v) { $('#station').focus(); toast('Type a station name first, like "Bagger table 2".'); return false; }
-    station = v; ls('pnn-station', v); return true;
+    var more = $('#more'); more.textContent = '';
+    [['▦', 'Live list', 'Every bag, colored by where it is', function () { go('list'); }],
+     ['?', 'Look up a bag', 'Scan to see where it is', function () { go('scan', { m: 'look' }); }]].forEach(function (x) {
+      var b = el('button', 'mini'); b.type = 'button';
+      b.appendChild(el('span', 'ic', x[0]));
+      var t = el('div'); t.appendChild(el('b', null, x[1])); t.appendChild(el('span', null, x[2])); b.appendChild(t);
+      b.onclick = x[3]; more.appendChild(b);
+    });
   }
 
   // ---------- scanning ----------
@@ -150,7 +191,9 @@
   function openScan() {
     var m = MODES[mode];
     $('#scan-title').textContent = m.title;
-    $('#scan-sub').textContent = m.sub + ' Station: ' + station + '.';
+    $('#scan-sub').textContent = m.sub;
+    $('#scan-day').textContent = multiDay() ? dayLabel(day) : '';
+    $('#scan-day').classList.toggle('hidden', !multiDay());
     $('#scan-sw').className = 'sw ' + m.sw;
     $('#undo').classList.toggle('hidden', m.to === null);
     setResult('idle', null);
@@ -324,7 +367,7 @@
     });
   }
 
-  function handleCode(raw) {
+  function handleCode(raw, anyDay) {
     var id = normalize(raw);
     if (!id) { beep('bad'); setResult('bad', { big: 'Not a bag code', line: 'This QR code isn’t one of our bag labels.', id: String(raw).slice(0, 60) }); return Promise.resolve(); }
     var bag = roster.get(id);
@@ -333,12 +376,32 @@
     var m = MODES[mode];
     return store.getStatus(id).then(function (cur) {
       var c = cur ? cur.s : 0;
+      var other = multiDay() && !inDay(bag);
       if (m.to === null) {
         beep('ok');
-        setResult('info', { big: STATUS[c], line: bagLine(bag) + (cur && cur.t ? '  •  ' + ago(cur.t) + (cur.by ? ' by ' + cur.by : '') : ''), id: id });
+        setResult('info', { big: STATUS[c], line: bagLine(bag) + (multiDay() ? '  •  ' + dayLabel(dayOfBag(bag)) : '') + (cur && cur.t ? '  •  ' + ago(cur.t) + (cur.by ? ' at ' + cur.by : '') : ''), id: id });
+        return;
+      }
+      if (other && !anyDay) {
+        beep('warn');
+        setResult('warn', {
+          big: 'This bag is for ' + dayLabel(dayOfBag(bag)), line: bagLine(bag) + '. Nothing changed. Set it aside unless the organizer says otherwise.', id: id,
+          acts: [['Record it anyway', function () { busy = true; handleCode(id, true); }]]
+        });
         return;
       }
       var r = m.to;
+      if (mode === 'collect' && c >= 2) {
+        // Back at the collection table after it was marked Filled: this scan is the check.
+        var just = recent.some(function (x) { return x.id === id && x.to === 2 && Date.now() - x.t < 10000; });
+        if (c === 2 && just) {
+          beep('warn');
+          setResult('warn', { big: 'Already Filled', line: bagLine(bag) + '. Tap Checked once it’s been looked over.', id: id,
+            acts: [['Checked, mark Complete', function () { commit(id, bag, 3, 2, false); }]] });
+          return;
+        }
+        r = 3;
+      }
       if (c === r) {
         beep('warn');
         setResult('warn', { big: 'Already ' + STATUS[r], line: bagLine(bag) + '. Nothing changed.', id: id });
@@ -359,16 +422,18 @@
   }
 
   function commit(id, bag, to, from, forced) {
-    return store.setStatus(id, to, station, from).then(function () {
+    return store.setStatus(id, to, MODES[mode].title, from).then(function () {
       undoStack.push({ id: id, to: to, from: from });
       if (undoStack.length > 20) undoStack.shift();
       recent.unshift({ id: id, bag: bag, to: to, t: Date.now() });
       recent = recent.slice(0, 8);
       renderRecent();
-      var skipped = !forced && to - from > 1;
+      var skipped = !forced && to - from > 1 && !(to === 3 && from === 2);
+      var note = skipped ? (to === 2 ? '. It was never scanned at the bagging site, that’s OK.' : '. It skipped a step, that’s OK.') : forced ? '. Set back.' : '';
       beep(skipped ? 'warn' : 'ok');
       setResult(skipped ? 'warn' : 'ok', {
-        big: STATUS[to], line: bagLine(bag) + (skipped ? '. It was never scanned as ' + STATUS[to - 1] + ', that’s OK.' : forced ? '. Set back.' : ''), id: id
+        big: STATUS[to], line: bagLine(bag) + note, id: id,
+        acts: to === 2 && mode === 'collect' ? [['Checked, mark Complete', function () { commit(id, bag, 3, 2, false); }]] : null
       });
     });
   }
@@ -377,7 +442,7 @@
     var u = undoStack.pop();
     if (!u) { toast('Nothing to undo.'); return; }
     var bag = roster.get(u.id);
-    store.setStatus(u.id, u.from, station + ' (undo)', u.to).then(function () {
+    store.setStatus(u.id, u.from, MODES[mode].title + ' (undo)', u.to).then(function () {
       recent = recent.filter(function (r) { return !(r.id === u.id && r.to === u.to); });
       renderRecent();
       setResult('info', { big: 'Undone', line: bagLine(bag) + ' is back to ' + STATUS[u.from] + '.', id: u.id });
@@ -390,7 +455,7 @@
     recent.forEach(function (r) {
       var li = el('li');
       li.appendChild(el('span', 'chip s' + r.to + 'bg', STATUS[r.to]));
-      li.appendChild(el('span', null, '#' + r.bag.seq + ' ' + r.bag.org));
+      li.appendChild(el('span', 'what', '#' + r.bag.seq + ' ' + r.bag.org));
       li.appendChild(el('span', 'when', clock(r.t)));
       ol.appendChild(li);
     });
@@ -402,10 +467,8 @@
 
   function buildList() {
     var box = $('#orgs'); box.textContent = ''; tiles.clear();
-    var sel = $('#f-org'); sel.textContent = '';
-    sel.appendChild(el('option', null, 'All organizations')).value = '';
+    fillOrgSelect();
     orgs.forEach(function (o) {
-      var opt = el('option', null, o.name + ' (' + o.bags.length + ')'); opt.value = o.name; sel.appendChild(opt);
       var sec = el('section', 'org'); sec.dataset.org = o.name;
       var head = el('div', 'orghead');
       head.appendChild(el('h3', null, o.name));
@@ -427,6 +490,23 @@
     box.onclick = function (e) { var t = e.target.closest('.tile, .drow'); if (t) openBag(t.dataset.id); };
     wireHover(box);
     listBuilt = true;
+  }
+
+  function fillOrgSelect() {
+    var sel = $('#f-org'); sel.textContent = '';
+    sel.appendChild(el('option', null, 'All organizations')).value = '';
+    orgs.forEach(function (o) {
+      if (!inDay(o.bags[0])) return;
+      var opt = el('option', null, o.name + ' (' + o.bags.length + ')'); opt.value = o.name; sel.appendChild(opt);
+    });
+    if (filter.org && !orgs.some(function (o) { return o.name === filter.org && inDay(o.bags[0]); })) filter.org = '';
+    sel.value = filter.org;
+    var ds = $('#f-day'); ds.textContent = '';
+    ds.classList.toggle('hidden', !multiDay());
+    days.concat(multiDay() ? [{ id: 'all', label: 'Both days' }] : []).forEach(function (d) {
+      var o = el('option', null, d.label); o.value = d.id; ds.appendChild(o);
+    });
+    ds.value = day;
   }
 
   var COLS = ['#', 'Status', 'Age  •  Gender', 'Blanket', 'Stuffed animal', 'Book', 'Pajamas', 'Bag ID'];
@@ -498,6 +578,7 @@
   function renderCounts() {
     var tot = [0, 0, 0, 0];
     orgs.forEach(function (o) {
+      if (!inDay(o.bags[0])) return;
       var c = [0, 0, 0, 0];
       o.bags.forEach(function (b) { c[statusOf(b.id)]++; });
       for (var i = 0; i < 4; i++) tot[i] += c[i];
@@ -505,18 +586,18 @@
       o.cnt.textContent = c[3] + ' of ' + n + ' complete' + (c[1] ? '  •  ' + c[1] + ' shopping' : '') + (c[2] ? '  •  ' + c[2] + ' filled' : '');
       for (var j = 0; j < 4; j++) o.mb.children[j].style.width = (100 * c[j] / n) + '%';
     });
-    var all = roster.size || 1;
+    var n = tot[0] + tot[1] + tot[2] + tot[3], all = n || 1;
     for (var k = 0; k < 4; k++) {
       $('#sum' + k + ' b').textContent = tot[k];
       $('#bar' + k).style.width = (100 * tot[k] / all) + '%';
     }
-    $('#pct').textContent = Math.round(100 * tot[3] / all) + '% complete  •  ' + roster.size + ' bags';
+    $('#pct').textContent = Math.round(100 * tot[3] / all) + '% complete  •  ' + n + ' bags' + (multiDay() ? '  •  ' + dayLabel(day) : '');
     renderLongest();
   }
 
   function renderLongest() {
     var box = $('#longest'), out = [];
-    statuses.forEach(function (v, id) { if (v.s === 1 && v.t && roster.has(id)) out.push([id, v.t]); });
+    statuses.forEach(function (v, id) { if (v.s === 1 && v.t && roster.has(id) && inDay(roster.get(id))) out.push([id, v.t]); });
     out.sort(function (a, b) { return a[1] - b[1]; });
     out = out.filter(function (x) { return Date.now() - x[1] > 15 * 60 * 1000; }).slice(0, 6);
     box.textContent = '';
@@ -538,7 +619,7 @@
     var words = !exact && q.length >= 2 ? q.split(' ') : null;
     orgs.forEach(function (o) {
       var any = false;
-      var orgOk = !filter.org || filter.org === o.name;
+      var orgOk = (!filter.org || filter.org === o.name) && inDay(o.bags[0]);
       o.bags.forEach(function (b) {
         var t = tiles.get(b.id), r = rows.get(b.id), s = statusOf(b.id);
         var vis = orgOk && filter.st[s];
@@ -559,8 +640,9 @@
     var bag = roster.get(id), v = statuses.get(id), s = v ? v.s : 0;
     var d = $('#dlg');
     $('#dlg-title').textContent = '#' + bag.seq + '  ' + bag.org;
+    $('#dlg-day').textContent = multiDay() ? dayLabel(dayOfBag(bag)) : '';
     $('#dlg-id').textContent = id;
-    $('#dlg-status').textContent = STATUS[s] + (v && v.t ? ', ' + ago(v.t) + (v.by ? ' by ' + v.by : '') : '');
+    $('#dlg-status').textContent = STATUS[s] + (v && v.t ? ', ' + ago(v.t) + (v.by ? ' at ' + v.by : '') : '');
     fillCard($('#dlg-card'), bag);
     var set = $('#dlg-set'); set.textContent = '';
     STATUS.forEach(function (name, i) {
@@ -568,8 +650,7 @@
       b.disabled = i === s;
       if (i === s) b.style.opacity = '.4';
       b.onclick = function () {
-        var who = station || 'Live list';
-        store.setStatus(id, i, who + ' (list)', s).then(function () { closeDlg(); toast('#' + bag.seq + ' set to ' + name + '.'); });
+        store.setStatus(id, i, 'Live list', s).then(function () { closeDlg(); toast('#' + bag.seq + ' set to ' + name + '.'); });
       };
       set.appendChild(b);
     });
@@ -608,11 +689,11 @@
   }
 
   // ---------- setup ----------
-  function linkFor(v, m) {
+  function linkFor(v, m, d) {
     var p = new URLSearchParams();
     if (eventKey) p.set('k', eventKey);
     if (isDemo && !eventKey) p.set('demo', '1');
-    p.set('v', v); if (m) p.set('m', m);
+    p.set('v', v); if (m) p.set('m', m); if (d) p.set('d', d);
     return location.href.split('#')[0] + '#' + p.toString();
   }
   var qrLib = null;
@@ -634,13 +715,19 @@
     $('#roster-card').classList.toggle('hidden', isDemo);
     $('#qr-card').classList.toggle('hidden', !!window.PNN_PREVIEW);
     $('#export').classList.toggle('hidden', !!window.PNN_PREVIEW);
+    renderDaysCard();
     if (window.PNN_PREVIEW) return;
     $('#sim-card').classList.toggle('hidden', !isDemo);
     var box = $('#qrs'); box.textContent = '';
-    var items = [['Hand out', 'scan', 'out'], ['Filled', 'scan', 'fill'], ['Quality check', 'scan', 'qc'], ['Live list', 'list', null], ['Home', 'home', null]];
+    var items = [];
+    days.forEach(function (d) {
+      var pre = multiDay() ? d.label + ': ' : '', dd = multiDay() ? d.id : null;
+      items.push([pre + 'Bagging site', 'scan', 'bag', dd], [pre + 'Collection table', 'scan', 'collect', dd], [pre + 'Live list', 'list', null, dd]);
+    });
+    items.push(['Home', 'home', null, null]);
     loadQrLib().then(function (qrcode) {
       items.forEach(function (it) {
-        var url = linkFor(it[1], it[2]);
+        var url = linkFor(it[1], it[2], it[3]);
         var q = qrcode(0, 'M'); q.addData(url); q.make();
         var f = el('figure'), w = el('div'), img = new Image();
         img.src = q.createDataURL(4, 2); img.alt = it[0];
@@ -648,6 +735,30 @@
         box.appendChild(f);
       });
     }).catch(function () { box.textContent = 'Couldn’t load the QR maker. Check the connection.'; });
+  }
+
+  // Which organization is filled on which day. Saved with the bag list, so every phone follows it.
+  function renderDaysCard() {
+    var card = $('#days-card'), tb = $('#days-table');
+    card.classList.toggle('hidden', !multiDay());
+    if (!multiDay()) return;
+    tb.textContent = '';
+    orgs.forEach(function (o) {
+      var tr = el('tr'); tr.appendChild(el('td', null, o.name + ' (' + o.bags.length + ')'));
+      var td = el('td'), sel = el('select'); sel.dataset.org = o.name;
+      days.forEach(function (d) { var op = el('option', null, d.label); op.value = d.id; sel.appendChild(op); });
+      sel.value = dayOfOrg(o.name); td.appendChild(sel); tr.appendChild(td); tb.appendChild(tr);
+    });
+    var tot = $('#days-totals'); tot.textContent = days.map(function (d) { return d.label + ': ' + dayBags(d.id) + ' bags'; }).join('  •  ');
+  }
+  function saveDaysCard() {
+    var a = {};
+    document.querySelectorAll('#days-table select').forEach(function (sel) { a[sel.dataset.org] = sel.value; });
+    var cfg = { days: days, assign: a };
+    store.saveDays(cfg).then(function () {
+      setDays(cfg); chooseDay(day); listBuilt = false; buildHome(); renderDaysCard();
+      toast('Event days saved. Other phones pick it up when they reopen the app.');
+    }).catch(function (e) { toast('Couldn’t save: ' + (e && e.message || e), 6000); });
   }
 
   function parseCSV(text) {
@@ -714,14 +825,15 @@
       store.resetAll().then(function () { toast('All bags are back to Not started.'); });
     };
     $('#export').onclick = function () {
-      var lines = ['BagID,Seq,Org,Status,Changed,By'];
+      var lines = ['BagID,Seq,Org,Day,Status,Changed,By'];
       roster.forEach(function (b, id) {
         var v = statuses.get(id);
-        lines.push([id, b.seq, '"' + b.org.replace(/"/g, '""') + '"', STATUS[v ? v.s : 0], v && v.t ? new Date(v.t).toISOString() : '', '"' + (v && v.by || '').replace(/"/g, '""') + '"'].join(','));
+        lines.push([id, b.seq, '"' + b.org.replace(/"/g, '""') + '"', '"' + dayLabel(dayOfBag(b)) + '"', STATUS[v ? v.s : 0], v && v.t ? new Date(v.t).toISOString() : '', '"' + (v && v.by || '').replace(/"/g, '""') + '"'].join(','));
       });
       download('pnn-bag-status.csv', lines.join('\n'));
     };
     $('#sim').onchange = function (e) { if (store.simulate) store.simulate(e.target.checked); };
+    $('#days-save').onclick = saveDaysCard;
   }
 
   // ---------- start ----------
@@ -758,6 +870,7 @@
       };
     })(i);
     $('#f-org').onchange = function (e) { filter.org = e.target.value; applyFilter(); };
+    $('#f-day').onchange = function (e) { chooseDay(e.target.value, true); nav.set('d', day); fillOrgSelect(); applyFilter(); renderCounts(); };
     $('#f-q').oninput = function (e) { filter.q = e.target.value; applyFilter(); };
     $('#f-compact').onclick = function () {
       var on = !document.body.classList.contains('compact');
@@ -779,7 +892,6 @@
 
   function start() {
     wire();
-    station = ls('pnn-station') || '';
     var p = params();
     var wantDemo = p.get('demo') === '1' || !CFG.firebase;
     $('#event-name').textContent = CFG.eventName || 'Bag scanner';
@@ -794,7 +906,6 @@
     } else {
       store = window.PNNDemoStore();
     }
-    buildHome();
     renderNet();
     $('#loading').classList.remove('hidden');
     store.init().then(function (r) {
@@ -807,6 +918,10 @@
         byOrg.get(b.org).push(b);
       });
       orgs = Array.from(byOrg, function (x) { return { name: x[0], bags: x[1] }; });
+      setDays(r.days);
+      chooseDay(p.get('d') || rememberedDay() || defaultDay());
+      if (day === 'all') chooseDay(defaultDay());
+      buildHome();
       if (!roster.size && !isDemo) toast('No bags loaded yet. Open Setup to load the bag list.', 6000);
       store.onPending(function (n) { pendingCount = n; renderNet(); });
       store.onRound(function () { undoStack = []; recent = []; renderRecent(); });

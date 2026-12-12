@@ -2,6 +2,7 @@
    Data layout (everything sits under the event key, which only people with the link know):
      events/{key}/meta/config      { round }              bump the round to start over
      events/{key}/meta/roster      { tsv, count }         "bagId \t seq \t org \t age \t gender \t size \t book" per line, never names
+     events/{key}/meta/days        { json }               event days and which organization is filled on which day
      events/{key}/r{round}/s0..s15 { "PNN26-XXXXX": { s, t, ct, by } }   current status, 16 shards
      events/{key}/log/{auto}       { id, from, to, by, round, t, ct }   every scan, for the record
    Scanners read one shard per scan; only live-list screens listen to all 16 shards. */
@@ -81,7 +82,8 @@
         }).then(function () {
           return Promise.all([
             readDoc(F.doc(db, 'events', key, 'meta', 'config')),
-            readDoc(F.doc(db, 'events', key, 'meta', 'roster'))
+            readDoc(F.doc(db, 'events', key, 'meta', 'roster')),
+            readDoc(F.doc(db, 'events', key, 'meta', 'days'))
           ]);
         }).then(function (snaps) {
           var c = snaps[0], r = snaps[1];
@@ -101,7 +103,9 @@
             var p = l.split('\t');
             return { id: p[0], seq: p[1] || '', org: p[2] || '', age: p[3] || '', gender: p[4] || '', size: p[5] || '', book: p[6] || '' };
           });
-          return { roster: rows, round: round };
+          var days = null;
+          try { days = snaps[2] && snaps[2].exists() ? JSON.parse(snaps[2].data().json || 'null') : null; } catch (e) { days = null; }
+          return { roster: rows, round: round, days: days };
         });
       },
       subscribe: function (cb) {
@@ -138,6 +142,9 @@
           return [r.id, r.seq, r.org, r.age, r.gender, r.size, r.book].map(function (x) { return String(x || '').replace(/[\t\n\r]/g, ' '); }).join('\t');
         }).join('\n');
         return F.setDoc(F.doc(db, 'events', key, 'meta', 'roster'), { tsv: tsv, count: rows.length, updated: F.serverTimestamp() });
+      },
+      saveDays: function (cfg) {
+        return F.setDoc(F.doc(db, 'events', key, 'meta', 'days'), { json: JSON.stringify(cfg), updated: F.serverTimestamp() });
       },
       resetAll: function () {
         return F.setDoc(F.doc(db, 'events', key, 'meta', 'config'), { round: round + 1, resetAt: F.serverTimestamp() }, { merge: true });
