@@ -24,7 +24,7 @@
   window.PNNFirebaseStore = function (cfg, key, opts) {
     opts = opts || {};
     var F, db, round = 1, pending = 0, pendingCb = function () {}, roundCbs = [];
-    var subs = [], unsubShards = null, known = {};
+    var subs = [], unsubShards = null, known = {}, resyncTimer = null;
 
     function col() { return F.collection(db, 'events', key, 'r' + round); }
     function track(p) {
@@ -60,6 +60,32 @@
         var init = first; first = false;
         if (changes.length || init) subs.forEach(function (cb) { cb(changes, init); });
       }, function (err) { console.error(err); if (opts.onError) opts.onError(err); });
+      // Safety net: some browsers let the live connection stall without an error. Every 20 seconds, and whenever the
+      // screen comes back into view, read the statuses from the server and pass on anything the live feed missed.
+      clearInterval(resyncTimer);
+      resyncTimer = setInterval(resync, 20000);
+    }
+    function resync() {
+      if (!unsubShards || !F.getDocsFromServer) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      var r = round;
+      F.getDocsFromServer(col()).then(function (snap) {
+        if (r !== round || !unsubShards) return;
+        var changes = [];
+        snap.forEach(function (d) {
+          var data = d.data({ serverTimestamps: 'estimate' }) || {};
+          Object.keys(data).forEach(function (id) {
+            var v = tval(data[id]), old = known[id];
+            if (!old || old.s !== v.s) { known[id] = v; changes.push([id, v]); }
+          });
+        });
+        if (changes.length) subs.forEach(function (cb) { cb(changes, false); });
+      }).catch(function () {});
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) resync(); });
+      window.addEventListener('focus', resync);
+      window.addEventListener('online', resync);
     }
 
     return {
@@ -114,7 +140,7 @@
         else cb(Object.keys(known).map(function (id) { return [id, known[id]]; }), true);
         return function () {
           subs = subs.filter(function (x) { return x !== cb; });
-          if (!subs.length && unsubShards) { unsubShards(); unsubShards = null; known = {}; }
+          if (!subs.length && unsubShards) { unsubShards(); unsubShards = null; known = {}; clearInterval(resyncTimer); }
         };
       },
       getStatus: function (id) {
