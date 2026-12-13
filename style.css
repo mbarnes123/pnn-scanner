@@ -29,6 +29,7 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;backgroun
 header.top .wrap{display:flex;align-items:center;gap:10px;min-height:52px}
 header.top h1{font-size:17px;margin:0;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header.top h1 button{background:none;border:0;padding:0;font-weight:700}
+header.top .homebtn{border:1px solid var(--line);background:var(--bg,var(--panel));color:inherit;border-radius:10px;padding:7px 12px;font-weight:600;font-size:15px;white-space:nowrap}
 .net{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
 .dot.off{background:var(--bad)} .dot.pend{background:var(--warn)}

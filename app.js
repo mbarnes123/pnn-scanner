@@ -125,6 +125,7 @@
     view = v;
     ['home', 'scan', 'list', 'setup', 'nokey'].forEach(function (n) { $('#view-' + n).classList.toggle('hidden', n !== v); });
     if (v !== 'scan') stopCamera();
+    $('#go-home').classList.toggle('hidden', v === 'home' || v === 'nokey');
     if (store) ensureSub(v === 'list' || v === 'scan');
     if (v === 'list') renderList();
     if (v === 'setup') renderSetup();
@@ -814,6 +815,7 @@
   // ---------- start ----------
   function wire() {
     $('#home-btn').onclick = function () { go('home'); };
+    $('#go-home').onclick = function () { go('home'); };
     $('#back').onclick = function () { go('home'); };
     $('#setup-link').onclick = function (e) { e.preventDefault(); go('setup'); };
     $('#undo').onclick = undo;
