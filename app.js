@@ -22,7 +22,7 @@
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var store, roster = new Map(), orgs = [], statuses = new Map();
   var view = 'home', mode = null, eventKey = '', isDemo = true;
-  var days = DEFAULT_DAYS.days, assign = {}, day = 'all';
+  var colors = {}, days = DEFAULT_DAYS.days, assign = {}, day = 'all';
 
   // ---------- small helpers ----------
   function ls(k, v) {
@@ -68,7 +68,18 @@
   // ---------- event days ----------
   function setDays(cfg) {
     cfg = cfg && cfg.days && cfg.days.length ? cfg : DEFAULT_DAYS;
-    days = cfg.days; assign = cfg.assign || {};
+    days = cfg.days; assign = cfg.assign || {}; colors = cfg.colors || {};
+  }
+  // Each organization's printed card color (Setup > Event days). The name always shows too, since colors repeat.
+  var COLOR_HEX = {
+    'white': '#ffffff', 'yellow': '#ffd400', 'gold': '#c9a227', 'purple': '#7b3fe4', 'green': '#2e9e44', 'blue': '#1e6fd9',
+    'red': '#d93025', 'orange': '#f28c00', 'pink': '#f48fb1', 'light blue': '#7cc4f2', 'grey': '#9e9e9e', 'black': '#111111',
+    'neon yellow': '#e6ff00', 'neon pink': '#ff2fa8', 'neon green': '#39ff14', 'neon orange': '#ff6a00', 'neon blue': '#00b3ff'
+  };
+  function orgColor(org) { var c = colors[org]; return c && COLOR_HEX[c] ? c : ''; }
+  function orgSwatch(org) {
+    var c = orgColor(org); if (!c) return null;
+    var sw = el('span', 'orgsw'); sw.style.background = COLOR_HEX[c]; sw.title = c + ' card'; return sw;
   }
   function lastDay() { return days[days.length - 1].id; }
   function dayOfOrg(org) { return assign[org] && dayById(assign[org]) ? assign[org] : lastDay(); }
@@ -318,6 +329,8 @@
     var r = $('#result'); r.className = 'result ' + kind; r.textContent = '';
     if (kind === 'idle') { r.textContent = 'Point the camera at a tote’s QR code.'; return; }
     r.appendChild(el('div', 'big', o.big));
+    var rb = o.id && roster.get(o.id), rsw = rb && orgSwatch(rb.org);
+    if (rsw) { var tag = el('div', 'orgtag'); tag.appendChild(rsw); tag.appendChild(el('span', null, rb.org + ': ' + orgColor(rb.org) + ' card')); r.appendChild(tag); }
     if (o.line) r.appendChild(el('div', 'line', o.line));
     if (o.id) r.appendChild(el('div', 'id', o.id));
     if (o.acts && o.acts.length) {
@@ -460,8 +473,12 @@
     fillOrgSelect();
     orgs.forEach(function (o) {
       var sec = el('section', 'org'); sec.dataset.org = o.name;
+      var oc = orgColor(o.name);
+      if (oc) { sec.classList.add('has-oc'); sec.style.setProperty('--oc', COLOR_HEX[oc]); }
       var head = el('div', 'orghead');
-      head.appendChild(el('h3', null, o.name));
+      var h3 = el('h3', null, o.name), sw = orgSwatch(o.name);
+      if (sw) { h3.insertBefore(sw, h3.firstChild); h3.appendChild(el('span', 'occ', ' ' + oc + ' card')); }
+      head.appendChild(h3);
       var cnt = el('span', 'counts'); head.appendChild(cnt);
       var mb = el('div', 'minibar'); for (var i = 0; i < 4; i++) mb.appendChild(el('i', 's' + i + 'bg'));
       head.appendChild(mb);
@@ -721,6 +738,9 @@
     tb.textContent = '';
     orgs.forEach(function (o) {
       var tr = el('tr'); tr.appendChild(el('td', null, o.name + ' (' + o.bags.length + ')'));
+      var tdc = el('td'), cs = el('select'); cs.dataset.color = o.name; cs.setAttribute('aria-label', 'Card color for ' + o.name);
+      [''].concat(Object.keys(COLOR_HEX)).forEach(function (c) { var op = el('option', null, c || 'Card color…'); op.value = c; cs.appendChild(op); });
+      cs.value = orgColor(o.name); tdc.appendChild(cs); tr.appendChild(tdc);
       var td = el('td'), sel = el('select'); sel.dataset.org = o.name;
       days.forEach(function (d) { var op = el('option', null, d.label); op.value = d.id; sel.appendChild(op); });
       sel.value = dayOfOrg(o.name); td.appendChild(sel); tr.appendChild(td); tb.appendChild(tr);
@@ -729,8 +749,10 @@
   }
   function saveDaysCard() {
     var a = {};
-    document.querySelectorAll('#days-table select').forEach(function (sel) { a[sel.dataset.org] = sel.value; });
-    var cfg = { days: days, assign: a };
+    document.querySelectorAll('#days-table select[data-org]').forEach(function (sel) { a[sel.dataset.org] = sel.value; });
+    var c = {};
+    document.querySelectorAll('#days-table select[data-color]').forEach(function (sel) { if (sel.value) c[sel.dataset.color] = sel.value; });
+    var cfg = { days: days, assign: a, colors: c };
     store.saveDays(cfg).then(function () {
       setDays(cfg); chooseDay(day); listBuilt = false; buildHome(); renderDaysCard();
       toast('Event days saved. Other phones pick it up when they reopen the app.');

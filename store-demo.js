@@ -54,7 +54,8 @@
     var state = load(), subs = [], chan = null, simTimer = null, roster = makeRoster();
     // Made-up groups G, I, O and S stand in for the four organizations filled on the first day.
     var days = { days: [{ id: '2026-12-13', label: 'Sun Dec 13' }, { id: '2026-12-14', label: 'Mon Dec 14' }],
-      assign: { 'Group G': '2026-12-13', 'Group I': '2026-12-13', 'Group O': '2026-12-13', 'Group S': '2026-12-13' } };
+      assign: { 'Group G': '2026-12-13', 'Group I': '2026-12-13', 'Group O': '2026-12-13', 'Group S': '2026-12-13' },
+      colors: { 'Group I': 'yellow', 'Group S': 'white', 'Group G': 'gold', 'Group O': 'purple', 'Group A': 'neon pink' } };
     try { var sd = JSON.parse(localStorage.getItem(KEY + '-days') || 'null'); if (sd && sd.days) days = sd; } catch (e) {}
     try { chan = new BroadcastChannel('pnn-demo'); } catch (e) {}
 
