@@ -125,7 +125,7 @@
     view = v;
     ['home', 'scan', 'list', 'setup', 'nokey'].forEach(function (n) { $('#view-' + n).classList.toggle('hidden', n !== v); });
     if (v !== 'scan') stopCamera();
-    if (store) ensureSub(v === 'list');
+    if (store) ensureSub(v === 'list' || v === 'scan');
     if (v === 'list') renderList();
     if (v === 'setup') renderSetup();
     window.scrollTo(0, 0);
@@ -656,7 +656,7 @@
     }
   }
 
-  // Only live-list screens listen to every change; scanning phones read one bag at a time.
+  // Live-list and scan screens keep every tote's status in hand, so a scan answers at once instead of asking the server.
   var unsub = null;
   function ensureSub(on) {
     if (on && !unsub) unsub = store.subscribe(onChanges);
