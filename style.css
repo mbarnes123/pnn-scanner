@@ -197,3 +197,12 @@ table.rows tr.hit{outline:3px solid var(--ink);outline-offset:-3px}
 table.rows .num{font-weight:700}
 table.rows .mono{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--muted);font-size:13px}
 @media print{.pop{display:none}}
+
+/* scan confirmation: a pop on every scan, green clears to "ready" after a pause */
+@keyframes respop{0%{transform:scale(.94);filter:brightness(1.35)}60%{transform:scale(1.03)}100%{transform:scale(1);filter:none}}
+.result.pop{animation:respop .28s ease-out}
+.result.ready{background:var(--panel);color:var(--muted);border:2px dashed var(--line)}
+.result.ready .readyline{font-size:20px;font-weight:800;color:var(--ink);margin-bottom:6px}
+.result.ready .big{font-size:16px;font-weight:700}
+.result.ready .orgtag{font-size:14px}
+.result.ok .id,.result.warn .id,.result.bad .id{font-size:18px;font-weight:700}

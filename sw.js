@@ -1,5 +1,5 @@
 /* Keeps the app opening when the venue wifi drops. Scans themselves are queued by Firestore. */
-var CACHE = 'pnn-scanner-v8';
+var CACHE = 'pnn-scanner-v9';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'store-demo.js', 'store-firebase.js', 'vendor/jsQR.js', 'manifest.webmanifest'];
 var FB = ['firebase-app.js', 'firebase-firestore.js', 'firebase-auth.js'].map(function (f) { return 'https://www.gstatic.com/firebasejs/10.14.1/' + f; });
 self.addEventListener('install', function (e) {

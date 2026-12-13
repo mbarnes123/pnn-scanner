@@ -102,21 +102,39 @@
   function rememberedDay() { var v = (ls('pnn-day') || '').split('|'); return v[1] === todayStr() ? v[0] : ''; }
 
   // ---------- sound + buzz ----------
-  var actx = null;
+  // Loud, high-pitched tones carry in a noisy room. They play through whatever the phone is using
+  // (speaker, earbuds or a Bluetooth speaker) at the phone's media volume.
+  var actx = null, comp = null;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} // iPhone: play even with the ring switch on silent
+  function audio() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      comp = actx.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 4; comp.connect(actx.destination);
+    }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function unlockAudio() { try { audio(); } catch (e) {} }
+  document.addEventListener('touchend', unlockAudio, { passive: true });
+  document.addEventListener('click', unlockAudio);
   function beep(kind) {
     try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      var seq = kind === 'ok' ? [[880, 0.09]] : kind === 'warn' ? [[660, 0.09], [660, 0.09]] : [[220, 0.35]];
-      var t = actx.currentTime;
+      var a = audio();
+      // ok: two quick rising chirps. warn: three mid beeps. bad: long low buzz.
+      var seq = kind === 'ok' ? [[1568, 0.08, 'square'], [2093, 0.14, 'square']]
+        : kind === 'warn' ? [[988, 0.1, 'square'], [988, 0.1, 'square'], [988, 0.1, 'square']]
+        : [[196, 0.45, 'sawtooth']];
+      var t = a.currentTime + 0.01;
       seq.forEach(function (n) {
-        var o = actx.createOscillator(), g = actx.createGain();
-        o.frequency.value = n[0]; o.type = kind === 'bad' ? 'square' : 'sine';
-        g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + n[1]);
-        o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + n[1]);
-        t += n[1] + 0.06;
+        var o = a.createOscillator(), g = a.createGain();
+        o.type = n[2]; o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.005);
+        g.gain.setValueAtTime(0.9, t + n[1] - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
+        o.connect(g); g.connect(comp); o.start(t); o.stop(t + n[1] + 0.01);
+        t += n[1] + 0.04;
       });
     } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 60 : kind === 'warn' ? [60, 60, 60] : 350); } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? [80, 50, 80] : kind === 'warn' ? [60, 60, 60, 60, 60] : 400); } catch (e) {}
   }
 
   // ---------- network indicator ----------
@@ -325,9 +343,22 @@
     });
   }
 
+  // A good scan flashes green, then fades back to "Ready for the next tote" so every new scan
+  // is a fresh flash. Warnings and errors stay until the next scan.
+  var RESULT_HOLD = 1500, resultTimer = null;
   function setResult(kind, o) {
-    var r = $('#result'); r.className = 'result ' + kind; r.textContent = '';
+    var r = $('#result');
+    clearTimeout(resultTimer);
+    r.className = 'result ' + kind; r.textContent = '';
     if (kind === 'idle') { r.textContent = 'Point the camera at a tote’s QR code.'; return; }
+    if (kind === 'ok' || kind === 'warn' || kind === 'bad') { void r.offsetWidth; r.classList.add('pop'); }
+    if (kind === 'ok') {
+      resultTimer = setTimeout(function () {
+        r.className = 'result ready';
+        var last = r.querySelector('.big'); if (last) last.textContent = 'Last: ' + last.textContent;
+        r.insertBefore(el('div', 'readyline', 'Ready for the next tote'), r.firstChild);
+      }, RESULT_HOLD);
+    }
     r.appendChild(el('div', 'big', o.big));
     var rb = o.id && roster.get(o.id), rsw = rb && orgSwatch(rb.org);
     if (rsw) { var tag = el('div', 'orgtag'); tag.appendChild(rsw); tag.appendChild(el('span', null, rb.org + ': ' + orgColor(rb.org) + ' card')); r.appendChild(tag); }
