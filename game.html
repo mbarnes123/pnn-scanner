@@ -1,0 +1,788 @@
+<title>Tote checker game</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="claude:search" content="A 16-bit style arcade game for checking donation totes. A tag card shows a child's age, gender, pajama size and book level, and the player swaps wrong items in the tote, then approves it. Totes back up on a round table with room for 10, with chiptune holiday music, combos, a pause button and a shared top-five high score list.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: an arcade cabinet for volunteers
+   IDEA a 16-bit console game screen: paper tag on the left, open tote in the middle, round table of waiting totes on the right
+   PICTURE the four items in the tote, drawn as 16-bit sprites, plus a round table where waiting totes back up
+   COLOUR night-blue cabinet #141a3a, ink #f4f1ff, green #5ee07a for good, red #ff5d73 for misses, gold #ffd23f
+   TYPE Pixelify Sans for the logo, titles and big buttons; Atkinson Hyperlegible for everything you read
+   LAYOUT laptop: tag | tote | pile across one screen, approve bar below; phone: tag + pile on top row, tote below */
+:root{color-scheme:dark;--bg:#0b0f24;--cab:#141a3a;--cab2:#1f2856;--ink:#f4f1ff;--mut:#a9b0d8;--good:#5ee07a;--bad:#ff5d73;--gold:#ffd23f;--blue:#59b8ff;--edge:#3a4690}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding-block:12px 20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.px{border:3px solid var(--edge);box-shadow:0 0 0 3px #090c1c,inset 0 0 0 2px #0e1330;border-radius:4px;background:var(--cab)}
+.hud{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;padding:8px 14px;margin-bottom:12px}
+.hud .logo{font-family:'Pixelify Sans',ui-monospace,monospace;font-weight:700;font-size:22px;color:var(--gold);text-shadow:2px 2px 0 #7a3b00;letter-spacing:.02em}
+.hud .logo{display:flex;align-items:center;gap:10px;color:#5fc4c0;text-shadow:2px 2px 0 #0b3d3b}
+.sheep{width:56px;height:40px;image-rendering:pixelated;image-rendering:crisp-edges}
+.over .sheep.big{display:block;width:min(260px,60vw);height:auto;aspect-ratio:56/40;margin:0 auto 6px}
+.pnn{font-family:'Pixelify Sans',ui-monospace,monospace;font-weight:700;font-size:clamp(20px,4vw,26px);color:#5fc4c0;margin:0 0 6px!important}
+.hud .stats{display:flex;gap:16px;flex-wrap:wrap;font-size:18px}
+.hud b{color:var(--gold);font-weight:700}
+.hud .t.low b{color:var(--bad)}
+.hud .icons{display:flex;gap:6px}
+.icon{background:var(--cab2);border:2px solid var(--edge);border-radius:4px;padding:4px 8px;font-size:14px}
+.icon.off{opacity:.5}
+.board{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) minmax(0,190px);grid-template-areas:"card tote well" "bar bar well";gap:12px;align-items:start}
+@media (max-width:820px){.board{grid-template-columns:minmax(0,1fr) minmax(0,140px);grid-template-areas:"card well" "tote tote" "bar bar"}.bar{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px))}.approve{font-size:20px;padding:10px 20px}.msg{font-size:15px;min-width:0}}
+.cardbox{grid-area:card;padding:10px}
+.cardbox h3,.totebox h3,.wellbox h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--mut)}
+.tag{background:#fbf7ec;color:#1b1b22;border-radius:3px;box-shadow:3px 3px 0 #000;position:relative;padding:28px 12px 12px;font-size:16px;line-height:1.35}
+.tag::before{content:"";position:absolute;left:0;right:0;top:0;height:18px;background:repeating-linear-gradient(90deg,#e9e2cf 0 6px,#f3eddc 6px 12px);border-bottom:2px dashed #cfc5ab}
+.tag .qr{float:right;width:58px;height:58px;margin:0 0 6px 8px;image-rendering:pixelated}
+.tag .nm{display:block;width:88px;height:14px;background:#cfc8b8;margin:2px 0 8px;border-radius:2px}
+.tag .ag{font-weight:700;font-size:17px;margin-bottom:6px}
+.tag .ln{clear:right}
+.tag .ln span{color:#5b5566}
+.tag .ln b{font-weight:700}
+.tag .org{margin-top:8px;font-size:14px;color:#5b5566}
+.guide{margin-top:10px;font-size:14px;color:#c9cef0;line-height:1.35}
+.guide b{color:var(--ink)}
+.guide div{display:flex;justify-content:space-between;gap:8px;padding:2px 4px;border-radius:3px}
+.guide div.on{background:#2b3670;color:var(--ink)}
+.over .guide{max-width:440px;margin:10px auto;text-align:left}
+.totebox{grid-area:tote;padding:10px}
+.items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.item{position:relative;background:var(--cab2);border:3px solid var(--edge);border-radius:4px;padding:8px 8px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .08s}
+.item:hover{border-color:var(--blue)}
+.item:active{transform:translateY(2px)}
+.item canvas{width:min(120px,100%);aspect-ratio:1;image-rendering:pixelated;image-rendering:crisp-edges}
+.item .cap{font-size:16px;font-weight:700;line-height:1.25;min-height:2.5em}
+.item .cap small{display:block;color:#c9cef0;font-size:14px;font-weight:400}
+.item.fixed{border-color:var(--good)}
+.item.fixed::after{content:"FIXED";position:absolute;top:6px;right:6px;background:var(--good);color:#06240f;font-weight:700;font-size:12px;padding:1px 5px;border-radius:2px}
+.item.none{opacity:.55;cursor:default}
+.tray{margin-top:10px;padding:10px;background:#0e1330;border:3px solid var(--gold);border-radius:4px}
+.tray p{margin:0 0 8px;color:var(--gold)}
+.tray .opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tray .opt{background:var(--cab2);border:3px solid var(--edge);border-radius:4px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;line-height:1.25}
+.tray .opt:hover{border-color:var(--gold)}
+.tray .opt canvas{width:min(80px,100%);aspect-ratio:1;image-rendering:pixelated}
+.tray .cancel{margin-top:8px;background:none;border:0;color:var(--mut);text-decoration:underline;font-size:14px}
+.bar{grid-area:bar;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.approve{font-family:'Pixelify Sans',ui-monospace,monospace;background:var(--good);color:#06240f;border:0;border-radius:4px;box-shadow:0 5px 0 #1f8a3a,0 0 0 3px #090c1c;font-weight:700;font-size:24px;padding:12px 28px;min-height:56px}
+.approve:active{transform:translateY(4px);box-shadow:0 1px 0 #1f8a3a,0 0 0 3px #090c1c}
+.msg{flex:1;min-width:220px;font-size:18px;min-height:2.6em;display:flex;align-items:center}
+.msg.good{color:var(--good)}.msg.bad{color:var(--bad)}.msg.gold{color:var(--gold)}
+.wellbox{grid-area:well;padding:10px;text-align:center}
+.wellbox canvas{width:100%;max-width:180px;aspect-ratio:4/5;image-rendering:pixelated;image-rendering:crisp-edges;background:#070a18;border:2px solid var(--edge)}
+.qcount{font-family:'Pixelify Sans',ui-monospace,monospace;font-size:20px;color:var(--gold);margin-top:4px}
+.qcount.low{color:var(--bad);animation:blink .6s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.paused-panel h1{letter-spacing:4px}
+.wellbox .legend{font-size:14px;color:#c9cef0;margin-top:6px;line-height:1.4}
+.wellbox .legend i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}
+.over{position:fixed;inset:0;z-index:20;display:flex;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(5,7,18,.82);padding:16px;box-sizing:border-box}
+.over .panel{max-width:560px;width:100%;padding:22px;text-align:center;margin:auto;box-sizing:border-box}
+@media (max-height:700px){.over .sheep.big{width:min(150px,40vw)}.over .panel{padding:14px}}
+.over h1{font-family:'Pixelify Sans',ui-monospace,monospace;margin:0 0 6px;font-size:clamp(34px,7vw,56px);color:var(--gold);text-shadow:3px 3px 0 #7a3b00;line-height:1}
+.over h2{margin:0 0 12px;font-size:20px;color:var(--blue)}
+.over p{margin:8px 0;color:var(--ink)}
+.over ul{text-align:left;margin:10px auto;padding-left:20px;max-width:440px;color:var(--mut)}
+.over li{margin:4px 0}
+.over .big{font-family:'Pixelify Sans',ui-monospace,monospace;background:var(--gold);color:#3a2200;border:0;border-radius:4px;box-shadow:0 5px 0 #a87b00,0 0 0 3px #090c1c;font-weight:700;font-size:24px;padding:12px 30px;margin-top:12px}
+.over .big:active{transform:translateY(4px);box-shadow:0 1px 0 #a87b00}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:8px;margin:12px 0}
+.res div{background:var(--cab2);border:2px solid var(--edge);border-radius:4px;padding:8px}
+.res b{display:block;font-size:26px;color:var(--gold)}
+.miss{text-align:left;color:var(--mut);font-size:15px}
+.hs{max-width:360px;margin:12px auto;background:var(--cab2);border:2px solid var(--edge);border-radius:4px;padding:10px 14px;text-align:left}
+.hs h3{font-family:'Pixelify Sans',ui-monospace,monospace;margin:0 0 6px;color:var(--gold);text-align:center;letter-spacing:2px;font-size:20px}
+.hs ol{margin:0;padding-left:26px}
+.hs li{display:flex;justify-content:space-between;gap:10px;margin:3px 0;font-size:17px;color:var(--ink)}
+.hs li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs li .sc{color:var(--gold);font-weight:700}
+.hs li.mine{color:var(--gold)}
+.hs .hs-note{margin:4px 0 0;color:var(--mut);font-size:14px;text-align:center}
+.hs-enter{max-width:360px;margin:12px auto;border:3px solid var(--gold);border-radius:4px;padding:12px;background:#1a1530}
+.hs-enter p{margin:0 0 8px;font-family:'Pixelify Sans',ui-monospace,monospace;font-size:22px;color:var(--gold)}
+.hs-enter input{font:inherit;font-size:20px;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:4px;border:2px solid var(--edge);background:#0b0e20;color:var(--ink);text-align:center}
+.hs-enter button{font-family:'Pixelify Sans',ui-monospace,monospace;margin-top:8px;background:var(--gold);color:#3a2200;border:0;border-radius:4px;font-weight:700;font-size:20px;padding:8px 22px}
+.hs-enter small{display:block;margin-top:6px;color:var(--mut);min-height:1.2em}
+.float{font-family:'Pixelify Sans',ui-monospace,monospace;position:fixed;pointer-events:none;font-weight:700;font-size:22px;color:var(--gold);text-shadow:2px 2px 0 #000;animation:up 900ms ease-out forwards;z-index:15}
+@keyframes up{to{transform:translateY(-50px);opacity:0}}
+.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){.float,.shake{animation:none}}
+</style>
+
+<div class="wrap">
+  <div class="hud px">
+    <div class="logo"><canvas class="sheep" width="56" height="40" aria-hidden="true"></canvas><span>Tote Checker</span></div>
+    <div class="stats">
+      <span>Score <b id="score">0</b></span>
+      <span class="t" id="tbox">Pace <b id="time">8 a min</b></span>
+      <span>Combo <b id="combo">x1</b></span>
+      <span>Totes <b id="totes">0</b></span>
+    </div>
+    <div class="icons">
+      <button class="icon" id="sfx" type="button">Sound on</button>
+      <button class="icon" id="mus" type="button">Music on</button>
+      <button class="icon" id="pause" type="button">Pause</button>
+    </div>
+  </div>
+  <div class="board" id="board">
+    <div class="cardbox px">
+      <h3>Tag on this tote</h3>
+      <div class="tag" id="tag"></div>
+      <div class="guide" id="guide"></div>
+    </div>
+    <div class="totebox px">
+      <h3>In the tote: tap anything that doesn't match</h3>
+      <div class="items" id="items"></div>
+      <div class="tray hidden" id="tray"><p id="trayq"></p><div class="opts" id="opts"></div><button class="cancel" id="cancel" type="button">Keep it</button></div>
+    </div>
+    <div class="wellbox px">
+      <h3>Totes on the table</h3>
+      <canvas id="well" width="96" height="120"></canvas>
+      <div class="qcount" id="qcount">0 of 10</div>
+      <div class="legend">Totes back up on the round table. Each good tote takes one off. A miss speeds them up. The shift ends when all 10 spots are full.</div>
+    </div>
+    <div class="bar">
+      <button class="approve" id="approve" type="button">APPROVE</button>
+      <div class="msg" id="msg">Check the tote against the tag, fix anything wrong, then approve.</div>
+    </div>
+  </div>
+</div>
+
+<div class="over" id="start">
+  <div class="panel px">
+    <canvas class="sheep big" width="56" height="40" aria-label="Pixel sheep, sleeping"></canvas>
+    <p class="pnn">Project Night Night</p>
+    <h1>TOTE CHECKER</h1>
+    <h2>Quality check, 16-bit edition</h2>
+    <button class="big" id="go" type="button">START</button>
+    <p>Every tag is a real 2026 tag, with no names. Make the tote match it.</p>
+    <ul>
+      <li>Tap an item that doesn't match the tag, then pick the right one.</li>
+      <li>Babies 0 to 2 need a baby-safe stuffed animal with no eyes.</li>
+      <li>Stuffed animal "Any" means a regular one with eyes, not a baby one.</li>
+      <li>Teens 13 and up get a hat and gloves, not a stuffed animal.</li>
+      <li>Match the kind of book to the level. The book guide sits under each tag.</li>
+      <li>Check the pajama size and girl or boy pajamas.</li>
+      <li>Hit APPROVE when it all matches. Each good tote clears one from the pile.</li>
+      <li>Totes back up on a round table with room for 10. They come slowly at first, then faster. A miss speeds them up. The shift ends when the table is full.</li>
+    </ul>
+    <p id="mode" class="hs-note">Loading tags...</p>
+    <p id="best0"></p>
+    <div class="hs" id="hs0"></div>
+  </div>
+</div>
+<div class="over hidden" id="paused">
+  <div class="panel px paused-panel">
+    <h1>PAUSED</h1>
+    <p>The totes will wait for you.</p>
+    <button class="big" id="resume" type="button">RESUME</button>
+  </div>
+</div>
+
+<div class="over hidden" id="end">
+  <div class="panel px">
+    <h1 id="endt">SHIFT OVER</h1>
+    <div class="res" id="res"></div>
+    <div class="hs-enter hidden" id="hsEnter">
+      <p>NEW HIGH SCORE! <span id="hsRank"></span></p>
+      <input id="hsName" maxlength="12" placeholder="Your name" autocomplete="off" aria-label="Your name for the high score list">
+      <button id="hsSave" type="button">SAVE</button>
+      <small id="hsMsg"></small>
+    </div>
+    <button class="big" id="again" type="button">PLAY AGAIN</button>
+    <div class="miss" id="missed"></div>
+    <div class="hs" id="hsList"></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+{
+let SPECS = [["Practice round","9 yrs","Girl","Kids 10-12 (youth L)","Spanish"],["Practice round","6 mos","Neutral","6-9M","English"],["Practice round","10 yrs","Boy","Kids 8 (youth M)","English"],["Practice round","5 yrs","Boy","Kids 6-7 (youth S)","English"],["Practice round","12 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","16 yrs","Boy","Adult S","Either"],["Practice round","17 yrs","Boy","Adult M","Spanish"],["Practice round","17 yrs","Girl","Adult M","English"],["Practice round","6 yrs","Boy","Kids 6-7 (youth S)","English"],["Practice round","12 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","8 yrs","Boy","Kids 10-12 (youth L)","English"],["Practice round","17 yrs","Girl","Adult M","English"],["Practice round","16 yrs","Boy","Adult L","English"],["Practice round","6 mos","Boy","6-9M","Spanish"],["Practice round","16 yrs","Girl","Adult S","English"],["Practice round","17 yrs","Girl","Adult S","English"],["Practice round","6 yrs","Boy","Kids 6-7 (youth S)","English"],["Practice round","17 yrs","Girl","Adult S","English"],["Practice round","13 yrs","Boy","Adult M","English"],["Practice round","15 yrs","Boy","Adult M","Either"],["Practice round","9 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","6 mos","Neutral","6-9M","English"],["Practice round","9 yrs","Girl","Kids 8 (youth M)","English"],["Practice round","14 yrs","Girl","Adult L","English"],["Practice round","1 yr","Boy","18M","Spanish"],["Practice round","1 yr","Girl","12M","Spanish"],["Practice round","17 yrs","Girl","Adult S","Spanish"],["Practice round","11 yrs","Girl","Adult XL","English"],["Practice round","13 yrs","Boy","Adult M","English"],["Practice round","2 yrs","Boy","4T","English"],["Practice round","8 yrs","Boy","Kids 10-12 (youth L)","English"],["Practice round","11 yrs","Boy","Kids 10-12 (youth L)","English"],["Practice round","13 yrs","Girl","Adult M","English"],["Practice round","12 yrs","Girl","Adult S","English"],["Practice round","11 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","4 yrs","Boy","Kids 6-7 (youth S)","Spanish"],["Practice round","6 yrs","Girl","Kids 6-7 (youth S)","Either"],["Practice round","17 yrs","Girl","Adult M","English"],["Practice round","Newborn","Boy","0-3M","English"],["Practice round","10 yrs","Girl","Kids 8 (youth M)","English"],["Practice round","15 yrs","Girl","Adult S","Either"],["Practice round","16 yrs","Girl","Adult S","English"],["Practice round","11 yrs","Girl","Kids 14-16 (youth XL)","Spanish"],["Practice round","11 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","5 yrs","Boy","5T","English"],["Practice round","9 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","Newborn","Girl","6-9M","English"],["Practice round","2 yrs","Boy","4T","English"],["Practice round","5 yrs","Girl","Kids 8 (youth M)","English"],["Practice round","7 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","2 yrs","Girl","2T","English"],["Practice round","14 yrs","Girl","Adult S","English"],["Practice round","3 yrs","Girl","4T","Spanish"],["Practice round","7 yrs","Boy","Kids 10-12 (youth L)","English"],["Practice round","Newborn","Neutral","0-3M","English"],["Practice round","3 yrs","Boy","3T","Either"],["Practice round","15 yrs","Boy","Adult M","Spanish"],["Practice round","7 yrs","Girl","Kids 6-7 (youth S)","English"],["Practice round","10 yrs","Girl","Kids 10-12 (youth L)","Spanish"],["Practice round","6 yrs","Boy","Kids 6-7 (youth S)","Either"],["Practice round","11 yrs","Boy","Adult XL","English"],["Practice round","15 yrs","Girl","Adult M","Spanish"],["Practice round","Newborn","Girl","0-3M","English"],["Practice round","7 yrs","Girl","Kids 8 (youth M)","English"],["Practice round","10 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","2 yrs","Girl","2T","English"],["Practice round","9 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","Adult","Girl","Adult L","Spanish"],["Practice round","10 yrs","Boy","Kids 8 (youth M)","Either"],["Practice round","2 yrs","Boy","4T","English"],["Practice round","4 yrs","Girl","5T","English"],["Practice round","11 yrs","Girl","Kids 10-12 (youth L)","Spanish"],["Practice round","1 yr","Girl","12M","English"],["Practice round","Newborn","Neutral","0-3M","English"],["Practice round","3 yrs","Girl","3T","Spanish"],["Practice round","10 yrs","Boy","Kids 10-12 (youth L)","English"],["Practice round","Newborn","Boy","6-9M","English"],["Practice round","3 yrs","Boy","5T","Either"],["Practice round","5 yrs","Girl","Kids 6-7 (youth S)","English"],["Practice round","8 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","16 yrs","Boy","Adult S","English"],["Practice round","10 yrs","Girl","Kids 14-16 (youth XL)","Either"],["Practice round","15 yrs","Boy","Adult S","English"],["Practice round","15 yrs","Girl","Adult S","Either"],["Practice round","4 yrs","Boy","Kids 4-5 (youth XS)","Either"],["Practice round","3 yrs","Boy","4T","English"],["Practice round","Adult","Boy","Adult M","English"],["Practice round","6 mos","Neutral","12M","English"],["Practice round","16 yrs","Boy","Adult S","English"],["Practice round","6 mos","Girl","6-9M","English"],["Practice round","6 mos","Neutral","6-9M","English"],["Practice round","16 yrs","Boy","Adult M","English"],["Practice round","9 yrs","Boy","Kids 14-16 (youth XL)","Spanish"],["Practice round","7 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","6 yrs","Boy","Kids 8 (youth M)","Either"],["Practice round","13 yrs","Girl","Kids 14-16 (youth XL)","English"],["Practice round","11 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","6 yrs","Boy","Kids 8 (youth M)","English"],["Practice round","8 yrs","Boy","Kids 10-12 (youth L)","Spanish"],["Practice round","10 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","13 yrs","Boy","Kids 14-16 (youth XL)","English"],["Practice round","14 yrs","Boy","Adult M","English"],["Practice round","12 yrs","Girl","Adult S","English"],["Practice round","5 yrs","Girl","5T","English"],["Practice round","10 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","13 yrs","Boy","Adult M","English"],["Practice round","9 yrs","Girl","Kids 14-16 (youth XL)","English"],["Practice round","1 yr","Girl","12M","English"],["Practice round","1 yr","Girl","18M","English"],["Practice round","4 yrs","Boy","5T","Either"],["Practice round","12 yrs","Girl","Adult S","English"],["Practice round","16 yrs","Girl","Adult L","Spanish"],["Practice round","9 yrs","Girl","Kids 10-12 (youth L)","English"],["Practice round","4 yrs","Boy","5T","English"],["Practice round","Newborn","Boy","6-9M","Either"],["Practice round","7 yrs","Boy","Kids 8 (youth M)","English"],["Practice round","7 yrs","Girl","Kids 8 (youth M)","English"],["Practice round","9 yrs","Girl","Kids 14-16 (youth XL)","English"],["Practice round","Adult","Boy","Adult L","English"],["Practice round","6 yrs","Boy","Kids 6-7 (youth S)","English"]];
+const SPECS_REAL = { loaded: false };
+const $ = s => document.querySelector(s);
+const rnd = n => Math.floor(Math.random() * n), pickOf = a => a[rnd(a.length)];
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+// ---------- tag rules (same as the printed tags) ----------
+const BOOK_LEVELS = [[2, 'Baby'], [4, 'Pre-K'], [7, 'Grades K-2'], [10, 'Grades 3-5'], [13, 'Grades 6-8'], [17, 'Grades 9-12'], [999, 'Ages 18-22']];
+const SIZES = ['Newborn', '0-3M', '3-6M', '6-9M', '12M', '18M', '24M', '2T', '3T', '4T', '5T', 'Kids 4-5 (youth XS)', 'Kids 6-7 (youth S)', 'Kids 8 (youth M)', 'Kids 10-12 (youth L)', 'Kids 14-16 (youth XL)', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Adult 4XL'];
+function ageYears(a) { a = String(a || '').trim().toLowerCase(); if (!a) return null; if (a === 'adult') return 18; if (a.includes('mo') || a === 'newborn') return 0; const m = a.match(/^(\d+)/); return m ? +m[1] : null; }
+const BOOK_INFO = {
+  'Baby': ['Board book', 'thick cardboard pages', 'Sleepy Little Moon', 'Lunita dormilona'],
+  'Pre-K': ['Picture book', 'big pictures, few words', 'The Snowy Owl Parade', 'El desfile de los búhos'],
+  'Grades K-2': ['Early reader', 'short sentences, leveled reader', 'Max and the Muddy Puppy', 'Max y el perrito'],
+  'Grades 3-5': ['Chapter book', 'short chapters, a few pictures', 'The Secret of Maple Street', 'El secreto de la calle Arce'],
+  'Grades 6-8': ['Middle grade novel', 'longer novel, no pictures', 'The Last Lighthouse', 'El último faro'],
+  'Grades 9-12': ['Young adult novel', 'teen novel', 'Northbound', 'Rumbo al norte'],
+  'Ages 18-22': ['Adult paperback', 'novel or journal', 'Open Road', 'Camino abierto'] };
+const fmtOf = l => (BOOK_INFO[l] || ['Book'])[0];
+function levelOf(n) { for (const L of BOOK_LEVELS) if (n <= L[0]) return L[1]; return ''; }
+function needs(spec) {
+  const [org, age, gender, size, book] = spec, n = ageYears(age) ?? 8;
+  return { org, age, gender, size, book, n,
+    blanket: n <= 2 ? 'Baby' : n <= 13 ? 'Big Kid' : 'Teen/Young Adult',
+    stuffed: n <= 2 ? 'baby' : n <= 12 ? 'any' : 'hat',
+    level: levelOf(n), lang: book };
+}
+// ---------- items ----------
+const STUFFIES = { bunny: { name: 'Bunny', eyes: false }, bear: { name: 'Teddy bear', eyes: true }, dino: { name: 'Dino', eyes: true }, lamb: { name: 'Lamb', eyes: false } };
+const PJ_STYLES = { Girl: ['unicorn', 'hearts'], Boy: ['dino', 'rocket'], Neutral: ['stripes', 'stars'] };
+const STYLE_SEX = { unicorn: 'Girl', hearts: 'Girl', dino: 'Boy', rocket: 'Boy', stripes: 'Neutral', stars: 'Neutral' };
+function correctItems(N) {
+  const out = [{ cat: 'blanket', kind: N.blanket }];
+  if (N.stuffed === 'hat') out.push({ cat: 'stuffed', kind: 'hat' });
+  else out.push({ cat: 'stuffed', kind: N.stuffed === 'baby' ? pickOf(['bunny', 'lamb']) : pickOf(['bear', 'dino']) });
+  out.push({ cat: 'book', level: N.level, lang: N.lang === 'Spanish' ? 'Spanish' : N.lang === 'Either' ? pickOf(['English', 'Spanish']) : 'English' });
+  if (N.size) out.push({ cat: 'pjs', size: N.size, style: pickOf(PJ_STYLES[N.gender] || PJ_STYLES.Neutral) });
+  else out.push({ cat: 'none' });
+  return out;
+}
+function problem(it, N) {
+  if (it.cat === 'blanket' && it.kind !== N.blanket) return { type: 'Blanket', why: `Blanket is ${it.kind}, tag says ${N.blanket}` };
+  if (it.cat === 'stuffed') {
+    if (N.stuffed === 'hat' && it.kind !== 'hat') return { type: 'Teen got a stuffed animal', why: `Teens get a hat and gloves, not a ${STUFFIES[it.kind].name.toLowerCase()}` };
+    if (N.stuffed !== 'hat' && it.kind === 'hat') return { type: 'Hat and gloves for a kid', why: `Hat and gloves are for teens, this tag needs a stuffed animal` };
+    if (N.stuffed === 'any' && !STUFFIES[it.kind].eyes) return { type: 'Baby stuffed animal for an older kid', why: `${STUFFIES[it.kind].name} is a baby stuffed animal, tag says Any, so it needs a regular one with eyes` };
+    if (N.stuffed === 'baby' && STUFFIES[it.kind].eyes) return { type: 'Eyes on a baby stuffed animal', why: `${STUFFIES[it.kind].name} has eyes, babies need baby safe (no eyes)` };
+  }
+  if (it.cat === 'book') {
+    if (it.level !== N.level) return { type: 'Book level', why: `Book is a ${fmtOf(it.level).toLowerCase()} (${it.level}), tag says ${N.level}, a ${fmtOf(N.level).toLowerCase()}` };
+    if ((N.lang === 'English' || N.lang === 'Spanish') && it.lang !== N.lang) return { type: 'Book language', why: `Book is in ${it.lang}, tag says ${N.lang}` };
+  }
+  if (it.cat === 'pjs') {
+    if (it.size !== N.size) return { type: 'Pajama size', why: `Pajamas are ${it.size}, tag says ${N.size}` };
+    const sx = STYLE_SEX[it.style];
+    if ((N.gender === 'Girl' || N.gender === 'Boy') && sx !== 'Neutral' && sx !== N.gender) return { type: 'Girl or boy mismatch', why: `${sx === 'Girl' ? "Girls'" : "Boys'"} pajamas for a ${N.gender.toLowerCase()}` };
+    if (N.gender === 'Neutral' && sx !== 'Neutral') return { type: 'Girl or boy mismatch', why: `Tag says neutral, these are ${sx === 'Girl' ? "girls'" : "boys'"} pajamas` };
+  }
+  return null;
+}
+function nearSize(s, far) { const i = SIZES.indexOf(s), d = (1 + rnd(far ? 3 : 2)) * (Math.random() < .5 ? -1 : 1); return SIZES[Math.max(0, Math.min(SIZES.length - 1, i + d === i ? i + 1 : i + d))]; }
+function nearLevel(l) { const i = BOOK_LEVELS.findIndex(x => x[1] === l), j = Math.max(0, Math.min(BOOK_LEVELS.length - 1, i + (Math.random() < .5 ? -1 : 1) * (1 + rnd(2)))); return BOOK_LEVELS[j === i ? (i ? i - 1 : 1) : j][1]; }
+// Mistakes, weighted toward the ones seen most at the tables.
+function breakOne(items, N) {
+  const opts = [];
+  const bk = items[2], pj = items[3], st = items[1];
+  opts.push(['book', 5]);
+  if (pj.cat === 'pjs') { opts.push(['size', 5]); if (N.gender !== 'Neutral') opts.push(['sex', 4]); }
+  if (N.stuffed === 'hat') opts.push(['teen', 7]);
+  if (N.stuffed === 'baby') opts.push(['eyes', 7]);
+  if (N.stuffed === 'any') opts.push(['babyany', 4]);
+  if (N.lang === 'Spanish' || N.lang === 'English') opts.push(['lang', 1]);
+  opts.push(['blanket', 1]);
+  let tot = opts.reduce((a, o) => a + o[1], 0), r = Math.random() * tot, t = opts[0][0];
+  for (const o of opts) { if ((r -= o[1]) < 0) { t = o[0]; break; } }
+  if (t === 'book') items[2] = { ...bk, level: nearLevel(N.level) };
+  if (t === 'lang') items[2] = { ...bk, lang: N.lang === 'Spanish' ? 'English' : 'Spanish' };
+  if (t === 'size') items[3] = { ...pj, size: nearSize(N.size) };
+  if (t === 'sex') items[3] = { ...pj, style: pickOf(PJ_STYLES[N.gender === 'Girl' ? 'Boy' : 'Girl']) };
+  if (t === 'teen') items[1] = { cat: 'stuffed', kind: pickOf(['bear', 'dino', 'bunny']) };
+  if (t === 'babyany') items[1] = { cat: 'stuffed', kind: pickOf(['bunny', 'lamb']) };
+  if (t === 'eyes') items[1] = { cat: 'stuffed', kind: pickOf(['bear', 'dino']) };
+  if (t === 'blanket') items[0] = { cat: 'blanket', kind: pickOf(['Baby', 'Big Kid', 'Teen/Young Adult'].filter(k => k !== N.blanket)) };
+}
+function decoy(it, N) {
+  if (it.cat === 'blanket') return { cat: 'blanket', kind: pickOf(['Baby', 'Big Kid', 'Teen/Young Adult'].filter(k => k !== N.blanket)) };
+  if (it.cat === 'stuffed') return N.stuffed === 'hat' ? { cat: 'stuffed', kind: pickOf(['bear', 'dino', 'bunny', 'lamb']) } : N.stuffed === 'baby' ? { cat: 'stuffed', kind: pickOf(['bear', 'dino', 'hat']) } : { cat: 'stuffed', kind: pickOf(['hat', 'bunny', 'lamb']) };
+  if (it.cat === 'book') return Math.random() < .8 ? { ...it, level: nearLevel(N.level) } : { ...it, level: N.level, lang: N.lang === 'Spanish' ? 'English' : 'Spanish' };
+  if (it.cat === 'pjs') return Math.random() < .6 ? { ...it, size: nearSize(N.size, true), style: pickOf(PJ_STYLES[N.gender] || PJ_STYLES.Neutral) } : { ...it, size: N.size, style: pickOf(PJ_STYLES[N.gender === 'Girl' ? 'Boy' : 'Girl']) };
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function caption(it) {
+  if (it.cat === 'blanket') return ['Blanket', it.kind];
+  if (it.cat === 'stuffed') return it.kind === 'hat' ? ['Hat & gloves', 'knit set'] : [STUFFIES[it.kind].name, STUFFIES[it.kind].eyes ? 'regular, has button eyes' : 'baby safe, no eyes'];
+  if (it.cat === 'book') { const b = BOOK_INFO[it.level]; return [b[0], '“' + b[it.lang === 'Spanish' ? 3 : 2] + '” • ' + it.lang]; }
+  if (it.cat === 'pjs') return ['Pajamas', it.size + ' • ' + ({ Girl: "girls'", Boy: "boys'", Neutral: 'neutral' })[STYLE_SEX[it.style]] + ' ' + it.style];
+  return ['No pajamas', "this group doesn't get them"];
+}
+
+// ---------- 16-bit sprite painter ----------
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255; const t = f < 0 ? 0 : 255, p = Math.abs(f); r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b); return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }
+class Px {
+  constructor(w, h) { this.w = w; this.h = h; this.p = new Array(w * h).fill(null); }
+  set(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.p[y * this.w + x] = c; }
+  get(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.p[y * this.w + x] : null; }
+  rect(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c); }
+  ell(cx, cy, rx, ry, c, light) {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const d = ((x - cx) / (rx + .4)) ** 2 + ((y - cy) / (ry + .4)) ** 2;
+      if (d <= 1) this.set(x, y, light && ((x - cx) / rx + (y - cy) / ry) < -.7 ? shade(c, .3) : light && ((x - cx) / rx + (y - cy) / ry) > .8 ? shade(c, -.22) : c);
+    }
+  }
+  line(x0, y0, x1, y1, c) { const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy; for (;;) { this.set(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } }
+  outline(c) { const add = []; for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (!this.get(x, y) && (this.get(x - 1, y) || this.get(x + 1, y) || this.get(x, y - 1) || this.get(x, y + 1))) add.push([x, y]); add.forEach(([x, y]) => this.set(x, y, c)); }
+  shadow() { for (let x = 6; x < this.w - 6; x++) { const d = Math.abs(x - this.w / 2) / (this.w / 2 - 6); if (d < 1 && !this.get(x, this.h - 3)) this.set(x, this.h - 3, 'rgba(0,0,0,.35)'); } }
+  paint(cv) { cv.width = this.w; cv.height = this.h; const g = cv.getContext('2d'); g.clearRect(0, 0, this.w, this.h); for (let i = 0; i < this.p.length; i++) if (this.p[i]) { g.fillStyle = this.p[i]; g.fillRect(i % this.w, Math.floor(i / this.w), 1, 1); } }
+}
+const OUT = '#1a1028';
+function heart(P, x, y, c) { P.set(x, y, c); P.set(x + 2, y, c); P.rect(x, y + 1, 3, 1, c); P.set(x + 1, y + 2, c); }
+function star(P, x, y, c) { P.set(x, y - 1, c); P.rect(x - 1, y, 3, 1, c); P.set(x, y + 1, c); }
+function drawItem(it, cv) {
+  const P = new Px(40, 40);
+  if (it.cat === 'blanket') {
+    const C = { 'Baby': ['#a8e6cf', '#ffffff', 'stars'], 'Big Kid': ['#4a7bd8', '#ffd23f', 'stars'], 'Teen/Young Adult': ['#b3262d', '#1b1b1b', 'plaid'] }[it.kind];
+    for (let k = 2; k >= 0; k--) { const y = 12 + k * 6; P.rect(5, y, 30, 7, shade(C[0], -.1 * k)); P.rect(5, y, 30, 1, shade(C[0], .3)); P.rect(5, y + 6, 30, 1, shade(C[0], -.3)); P.rect(5, y, 2, 7, shade(C[0], .45)); }
+    P.rect(5, 8, 30, 5, shade(C[0], .2)); P.rect(5, 8, 30, 1, shade(C[0], .5));
+    if (C[2] === 'stars') for (let i = 0; i < 6; i++) star(P, 10 + (i % 3) * 9 + (i > 2 ? 4 : 0), 16 + (i > 2 ? 9 : 0), C[1]);
+    else { for (let x = 9; x < 35; x += 6) for (let y = 8; y < 38; y++) if (P.get(x, y)) P.set(x, y, C[1]); for (let y = 11; y < 34; y += 6) P.rect(5, y, 30, 1, shade(C[0], -.45)); }
+    if (it.kind === 'Baby') { P.rect(5, 8, 30, 1, '#ffffff'); }
+  } else if (it.cat === 'stuffed' && it.kind === 'hat') {
+    const c = '#3a63c9';
+    P.ell(20, 16, 11, 10, c, true); P.rect(8, 16, 25, 12, null); P.rect(9, 15, 23, 6, shade(c, -.15));
+    for (let x = 9; x < 32; x += 2) P.rect(x, 15, 1, 6, shade(c, -.35));
+    P.ell(20, 5, 3.5, 3.5, '#f4f1ff', true);
+    for (const ox of [6, 22]) { P.ell(ox + 6, 31, 5, 5, '#d64545', true); P.rect(ox + 2, 34, 9, 4, '#d64545'); P.rect(ox + 2, 34, 9, 2, '#f4f1ff'); P.ell(ox + (ox < 20 ? 11 : 1), 29, 2, 2.5, '#d64545', true); }
+  } else if (it.cat === 'stuffed') {
+    const k = it.kind;
+    if (k === 'bear' || k === 'dino' || k === 'lamb' || k === 'bunny') {
+      const C = { bear: '#a5683a', dino: '#56b85a', lamb: '#f2efe6', bunny: '#f3d8c7' }[k];
+      if (k === 'bunny') { P.ell(15, 8, 3, 7, C, true); P.ell(25, 8, 3, 7, C, true); P.ell(15, 9, 1.2, 5, '#f7a6c0'); P.ell(25, 9, 1.2, 5, '#f7a6c0'); }
+      if (k === 'bear') { P.ell(12, 10, 4, 4, C, true); P.ell(28, 10, 4, 4, C, true); P.ell(12, 10, 2, 2, '#d79a63'); P.ell(28, 10, 2, 2, '#d79a63'); }
+      if (k === 'dino') for (let i = 0; i < 5; i++) { P.ell(9 + i * 5, 7 + Math.abs(2 - i), 2, 2.5, '#f5b83d', true); }
+      if (k === 'lamb') for (const [x, y] of [[13, 10], [20, 8], [27, 10], [12, 16], [28, 16]]) P.ell(x, y, 4, 4, '#ffffff', true);
+      P.ell(20, 31, 10, 7, C, true); P.ell(20, 32, 5, 4, shade(C, .35));
+      P.ell(11, 29, 3, 4, C, true); P.ell(29, 29, 3, 4, C, true);
+      P.ell(20, 18, 9, 8, C, true);
+      P.ell(20, 22, 4, 3, shade(C, .4)); P.rect(19, 20, 3, 2, k === 'bunny' || k === 'lamb' ? '#e97a9a' : '#3b2316');
+      if (STUFFIES[k].eyes) { for (const x of [15, 24]) { P.rect(x, 15, 3, 3, '#141018'); P.set(x, 15, '#ffffff'); } }
+      else { for (const x of [14, 23]) { P.set(x, 17, '#7a3e5a'); P.set(x + 1, 18, '#7a3e5a'); P.set(x + 2, 18, '#7a3e5a'); P.set(x + 3, 17, '#7a3e5a'); } P.set(13, 20, '#f7a6c0'); P.set(27, 20, '#f7a6c0'); }
+    }
+  } else if (it.cat === 'book') {
+    const LC = { 'Baby': '#ff9ec7', 'Pre-K': '#ffb347', 'Grades K-2': '#ffd93d', 'Grades 3-5': '#6dd47e', 'Grades 6-8': '#4fb3ff', 'Grades 9-12': '#7d5cff', 'Ages 18-22': '#3a3f58' }[it.level];
+    const n = BOOK_LEVELS.findIndex(x => x[1] === it.level);
+    // [left, top, width, height, page edge] per format: board, picture (wide), early reader (thin), chapter, novels (thicker)
+    const G = [[10, 10, 20, 22, 5], [4, 12, 30, 22, 2], [11, 7, 19, 28, 1], [10, 5, 21, 31, 3], [10, 4, 21, 32, 4], [10, 4, 21, 32, 5], [10, 4, 21, 32, 5]][n];
+    const [bx, by, bw, bh, pe] = G, sp = n === 1 ? 2 : 3;
+    P.rect(bx, by, bw, bh, LC); P.rect(bx, by, sp, bh, shade(LC, -.3)); P.rect(bx + sp, by, 1, bh, shade(LC, -.45));
+    P.rect(bx + bw, by + 2, pe, bh - 3, '#f6f1e2'); for (let y = by + 4; y < by + bh - 2; y += 3) P.rect(bx + bw, y, pe, 1, '#d6cdb5');
+    P.rect(bx + sp + 1, by, bw - sp - 1, 1, shade(LC, .35));
+    if (n === 0) { P.set(bx, by, null); P.set(bx + bw - 1, by, null); P.set(bx, by + bh - 1, null); P.set(bx + bw - 1, by + bh - 1, null); P.rect(bx + 1, by + bh - 2, bw - 2, 1, shade(LC, -.2)); }
+    if (n === 2) { P.rect(bx + sp + 1, by + 2, bw - sp - 2, 3, '#ffffff'); P.rect(bx + sp + 2, by + 3, 6, 1, '#e43b3b'); }
+    const cx = bx + sp + Math.floor((bw - sp) / 2), ty = n === 2 ? by + 7 : by + 3;
+    if (n !== 1) { P.rect(cx - 6, ty, 13, 3, '#fbf7ec'); if (n > 2) P.rect(cx - 4, ty + 4, 9, 1, shade(LC, -.35)); }
+    if (n === 0) { P.ell(cx, by + 13, 5, 5, '#fff7a8', true); P.ell(cx + 2, by + 11, 4, 4, LC); star(P, cx - 5, by + 18, '#ffffff'); }
+    else if (n === 1) { P.rect(bx + sp + 1, by + 15, bw - sp - 1, 7, '#ffffff'); P.ell(cx - 5, by + 12, 4, 5, '#8a5a3c', true); P.ell(cx - 5, by + 9, 3, 3, '#a9714a', true); P.set(cx - 6, by + 8, '#141018'); P.set(cx - 4, by + 8, '#141018'); P.ell(cx + 6, by + 13, 3, 4, '#8a5a3c', true); P.ell(cx + 6, by + 10, 2, 2, '#a9714a', true); P.rect(cx - 9, by + 2, 18, 2, '#fbf7ec'); star(P, cx + 9, by + 7, '#ffffff'); }
+    else if (n === 2) { P.ell(cx, by + 18, 4, 3, '#c98b4b', true); P.ell(cx - 3, by + 15, 2, 2, '#c98b4b', true); P.set(cx - 3, by + 15, '#141018'); P.rect(cx - 4, by + 21, 2, 2, '#c98b4b'); P.rect(cx + 2, by + 21, 2, 2, '#c98b4b'); P.rect(bx + sp + 1, by + 23, bw - sp - 1, 3, '#7a5a3a'); }
+    else if (n === 3) { P.rect(cx - 5, by + 13, 11, 9, '#f4f1ff'); P.rect(cx - 4, by + 15, 9, 1, '#9aa0c0'); P.rect(cx - 4, by + 17, 9, 1, '#9aa0c0'); P.rect(cx - 4, by + 19, 6, 1, '#9aa0c0'); P.rect(cx + 2, by + 11, 3, 4, '#e43b3b'); }
+    else if (n === 4) { P.rect(cx - 1, by + 12, 3, 12, '#f4f1ff'); P.rect(cx - 1, by + 12, 3, 2, '#ff5d73'); P.rect(cx - 2, by + 24, 5, 2, '#6b7090'); for (let k = 0; k < 4; k++) P.set(cx - 6 + k, by + 15 - k, '#fff7a8'); for (let k = 0; k < 4; k++) P.set(cx + 4 + k, by + 12 + k, '#fff7a8'); }
+    else if (n === 5) { P.rect(bx + sp + 1, by + 20, bw - sp - 1, 6, shade(LC, -.35)); P.line(cx - 5, by + 20, cx - 1, by + 14, '#e7e3ff'); P.line(cx - 1, by + 14, cx + 3, by + 18, '#e7e3ff'); P.line(cx + 3, by + 18, cx + 6, by + 15, '#e7e3ff'); P.ell(cx + 5, by + 9, 2, 2, '#fff7a8'); }
+    else { P.rect(cx - 6, by + 14, 13, 1, '#9aa0c0'); P.rect(cx - 6, by + 17, 13, 1, '#9aa0c0'); P.rect(cx - 6, by + 20, 9, 1, '#9aa0c0'); }
+    const es = it.lang === 'Spanish';
+    const fx = bx + bw - 8, fy = by + bh - 5;
+    P.rect(fx, fy, 7, 4, es ? '#c60b1e' : '#1f3a93'); P.rect(fx, fy + 1, 7, 2, es ? '#ffc400' : '#ffffff'); if (!es) P.rect(fx, fy + 1, 7, 1, '#b22234');
+  } else if (it.cat === 'pjs') {
+    const S = { unicorn: ['#f7a6d8', '#ffffff', 'uni'], hearts: ['#c99bff', '#ff5d8f', 'heart'], dino: ['#5c9ded', '#56d364', 'dino'], rocket: ['#2f4f9e', '#ff7a45', 'rocket'], stripes: ['#ffd95a', '#8a8f99', 'stripe'], stars: ['#73d2c7', '#fff7a8', 'star'] }[it.style];
+    const baby = SIZES.indexOf(it.size) <= 7;
+    const c = S[0];
+    if (baby) {
+      P.ell(20, 9, 6, 3, c, true); P.rect(12, 9, 16, 18, c); P.rect(6, 10, 7, 5, c); P.rect(27, 10, 7, 5, c);
+      P.rect(12, 27, 7, 9, c); P.rect(21, 27, 7, 9, c); P.rect(12, 34, 7, 2, '#f4f1ff'); P.rect(21, 34, 7, 2, '#f4f1ff');
+      for (let y = 12; y < 26; y += 4) P.set(20, y, '#f4f1ff');
+    } else {
+      P.rect(10, 5, 20, 15, c); P.rect(4, 6, 7, 8, c); P.rect(29, 6, 7, 8, c); P.rect(17, 5, 6, 2, shade(c, -.35));
+      P.rect(11, 21, 18, 15, shade(c, -.08)); P.rect(19, 25, 2, 11, shade(c, -.4)); P.rect(11, 21, 18, 2, shade(c, -.3));
+      for (let y = 8; y < 19; y += 4) P.set(20, y, '#f4f1ff');
+    }
+    P.rect(10, 5, 1, 30, shade(c, .3));
+    const pat = S[2], pc = S[1];
+    const spots = baby ? [[15, 13], [24, 17], [15, 21], [24, 24], [15, 31]] : [[13, 9], [25, 10], [14, 16], [25, 15], [14, 27], [25, 30]];
+    for (const [x, y] of spots) {
+      if (pat === 'heart') heart(P, x - 1, y - 1, pc);
+      else if (pat === 'star') star(P, x, y, pc);
+      else if (pat === 'stripe') {}
+      else if (pat === 'uni') { P.rect(x - 1, y, 3, 2, pc); P.set(x + 2, y - 1, '#ffd23f'); P.set(x - 1, y + 2, pc); P.set(x + 1, y + 2, pc); }
+      else if (pat === 'dino') { P.rect(x - 2, y, 4, 2, pc); P.set(x + 2, y - 1, pc); P.set(x - 2, y + 2, pc); P.set(x + 1, y + 2, pc); P.set(x - 1, y - 1, '#2e7d32'); }
+      else if (pat === 'rocket') { P.rect(x, y - 1, 2, 4, '#f4f1ff'); P.set(x, y - 2, pc); P.set(x + 1, y - 2, pc); P.rect(x, y + 3, 2, 1, '#ffd23f'); }
+    }
+    if (pat === 'stripe') for (let y = 7; y < 36; y += 4) for (let x = 3; x < 37; x++) if (P.get(x, y)) P.set(x, y, pc);
+  } else {
+    P.rect(10, 14, 20, 14, '#2a3160'); P.line(12, 16, 27, 26, '#59607e'); P.line(27, 16, 12, 26, '#59607e');
+  }
+  if (it.cat !== 'none') { P.outline(OUT); P.shadow(); }
+  P.paint(cv);
+}
+
+// ---------- the round table: totes waiting for you to check ----------
+// Totes arrive at a steady pace that slowly picks up and back up toward you.
+// Each approve takes the front tote. A miss speeds the pace up. Room for 10.
+const TW = 96, TH = 120, ROOM = 10, WAIT = '#ffd23f';
+const SLOTS = (() => { const s = []; [[1, 98], [2, 82], [3, 65], [4, 48]].forEach(([n, y]) => { for (let i = 0; i < n; i++) s.push([48 + (i - (n - 1) / 2) * 17, y]); }); return s; })();
+let queue = [], poofs = [];
+const now = () => performance.now();
+function slotFor(i) { return SLOTS[Math.min(i, SLOTS.length - 1)]; }
+function retarget() { queue.forEach((t, i) => { const [x, y] = slotFor(i); t.tx = x; t.ty = y; }); }
+function spawn(instant) {
+  if (queue.length >= ROOM) return false;
+  const t = { x: 48, y: -10, tx: 0, ty: 0, hue: rnd(3) };
+  queue.push(t); retarget(); if (instant) { t.x = t.tx; t.y = t.ty; }
+  if (!instant) sfx('thud');
+  return true;
+}
+function clearOne() {
+  const t = queue.shift(); if (!t) return false;
+  poofs.push({ x: t.x, y: t.y, t: now() }); retarget(); return true;
+}
+function stepTable(dt) {
+  const k = Math.min(1, dt / 220);
+  queue.forEach(t => { t.x += (t.tx - t.x) * k; t.y += (t.ty - t.y) * k; if (Math.abs(t.tx - t.x) < .2) t.x = t.tx; if (Math.abs(t.ty - t.y) < .2) t.y = t.ty; });
+}
+function rectP(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
+function drawTote(g, x, y, hue) {
+  const body = ['#ffd23f', '#ffc12e', '#ffdc5e'][hue || 0];
+  x = Math.round(x - 7); y = Math.round(y - 5);
+  rectP(g, x + 1, y + 10, 13, 2, 'rgba(0,0,0,.35)');
+  rectP(g, x, y + 2, 14, 9, '#5a3d00'); rectP(g, x + 1, y + 3, 12, 7, body); rectP(g, x + 1, y + 3, 12, 2, '#fff1a8');
+  rectP(g, x + 3, y, 2, 3, '#5a3d00'); rectP(g, x + 9, y, 2, 3, '#5a3d00'); rectP(g, x + 3, y, 8, 1, '#5a3d00');
+  rectP(g, x + 4, y + 6, 6, 2, '#e0a800');
+}
+function drawWell() {
+  const cv = $('#well'); if (!cv) return; const g = cv.getContext('2d'), t = now();
+  if (cv.width !== TW) { cv.width = TW; cv.height = TH; }
+  const n = queue.length, danger = S && !S.over && n >= ROOM - 2;
+  rectP(g, 0, 0, TW, TH, '#0d1230');
+  for (let y = 0; y < TH; y += 8) rectP(g, 0, y, TW, 1, '#111842');
+  // the round table, seen from above, with a rim
+  const pulse = danger && Math.floor(t / 300) % 2;
+  for (let y = 10; y < 112; y++) { const dy = (y - 61) / 51, w = Math.sqrt(Math.max(0, 1 - dy * dy)) * 46; rectP(g, 48 - w, y, Math.round(w * 2), 1, pulse ? '#a83246' : '#6b4423'); }
+  for (let y = 13; y < 109; y++) { const dy = (y - 61) / 48, w = Math.sqrt(Math.max(0, 1 - dy * dy)) * 43; rectP(g, 48 - w, y, Math.round(w * 2), 1, (y % 6 === 0) ? '#8a5a30' : '#9b6838'); }
+  // empty spots
+  SLOTS.forEach(([x, y], i) => { if (i >= n) { rectP(g, x - 6, y - 3, 12, 7, 'rgba(0,0,0,.18)'); } });
+  // you, at the front
+  rectP(g, 40, 113, 16, 7, '#5fc4c0'); rectP(g, 44, 110, 8, 4, '#f2c9a0');
+  for (let i = queue.length - 1; i >= 0; i--) drawTote(g, queue[i].x, queue[i].y, queue[i].hue);
+  poofs = poofs.filter(p => t - p.t < 400);
+  poofs.forEach(p => { const a = (t - p.t) / 400, r = 3 + a * 8; g.fillStyle = 'rgba(94,224,122,' + (1 - a) + ')'; for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4; g.fillRect(Math.round(p.x + Math.cos(an) * r), Math.round(p.y + Math.sin(an) * r), 2, 2); } });
+  const lbl = $('#qcount'); if (lbl) { lbl.textContent = n + ' of ' + ROOM; lbl.classList.toggle('low', !!danger); }
+}
+
+// ---------- sound: 16-bit style, made on the fly ----------
+let actx = null, master = null, sfxOn = store.get('tc-sfx') !== 'off', musOn = store.get('tc-mus') !== 'off', musTimer = null;
+function ac() { if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); master = actx.createGain(); master.gain.value = .7; master.connect(actx.destination); } if (actx.state === 'suspended') actx.resume(); return actx; }
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+function note(m, t, d, type = 'square', v = .12, slide = 0, dest) {
+  const a = ac(), o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(hz(m), t); if (slide) o.frequency.linearRampToValueAtTime(hz(m + slide), t + d);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.setValueAtTime(v, t + d * .7); g.gain.linearRampToValueAtTime(0, t + d);
+  o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + d + .02);
+}
+function seq(list, type, v, gap) { const a = ac(); let t = a.currentTime + .02; list.forEach(([m, d]) => { if (m) { note(m, t, d, type, v); note(m - 12, t, d, 'triangle', v * 1.2); } t += d + (gap || 0); }); }
+function sfx(name) {
+  if (!sfxOn) return;
+  try {
+    const a = ac(), t = a.currentTime + .01;
+    if (name === 'tap') note(84, t, .04, 'square', .07);
+    else if (name === 'fix') { note(79, t, .06, 'square', .1); note(86, t + .06, .12, 'square', .1); note(91, t + .12, .16, 'triangle', .14); }
+    else if (name === 'wrong') { note(48, t, .18, 'sawtooth', .1, -4); note(47, t + .18, .25, 'square', .08, -6); }
+    else if (name === 'ok') seq([[72, .06], [76, .06], [79, .06], [84, .14]], 'square', .09);
+    else if (name === 'perfect') seq([[72, .05], [76, .05], [79, .05], [84, .05], [88, .05], [91, .2]], 'square', .09);
+    else if (name === 'miss') seq([[67, .1], [63, .1], [60, .22]], 'square', .1);
+    else if (name === 'thud') { note(36, t, .08, 'triangle', .25, -6); }
+    else if (name === 'line') { for (let i = 0; i < 8; i++) note(72 + i * 2, t + i * .035, .05, 'square', .08); note(96, t + .3, .25, 'triangle', .14); }
+    else if (name === 'tick') note(96, t, .03, 'square', .05);
+    else if (name === 'start') seq([[60, .08], [64, .08], [67, .08], [72, .08], [67, .08], [72, .25]], 'square', .1);
+    else if (name === 'end') seq([[72, .14], [67, .14], [64, .14], [60, .14], [62, .1], [64, .1], [67, .4]], 'square', .1);
+  } catch (e) {}
+}
+// Music: chiptune versions of public-domain holiday songs, switching about every 45 seconds.
+// Each track: lead as [midi, eighths] (0 = rest), one chord root per bar.
+const G3 = 43, C3 = 48, D3 = 50, A2 = 45, E3 = 52, F2 = 41, B2 = 47;
+const TRACKS = [
+  { name: 'Jingle Bells', beat: .15, bar: 8, roots: [G3, G3, G3, G3, C3, G3, A2, D3, G3, G3, G3, G3, C3, G3, D3, G3],
+    lead: [[71, 2], [71, 2], [71, 4], [71, 2], [71, 2], [71, 4], [71, 2], [74, 2], [67, 3], [69, 1], [71, 8],
+      [72, 2], [72, 2], [72, 3], [72, 1], [72, 2], [71, 2], [71, 2], [71, 1], [71, 1], [71, 2], [69, 2], [69, 2], [71, 2], [69, 4], [74, 4],
+      [71, 2], [71, 2], [71, 4], [71, 2], [71, 2], [71, 4], [71, 2], [74, 2], [67, 3], [69, 1], [71, 8],
+      [72, 2], [72, 2], [72, 3], [72, 1], [72, 2], [71, 2], [71, 2], [71, 1], [71, 1], [74, 2], [74, 2], [72, 2], [69, 2], [67, 8]] },
+  { name: 'Deck the Halls', beat: .16, bar: 8, roots: [G3, G3, D3, G3, G3, G3, D3, G3, D3, D3, D3, D3, G3, G3, D3, G3],
+    lead: [[74, 3], [72, 1], [71, 2], [69, 2], [67, 2], [69, 2], [71, 2], [67, 2], [69, 1], [71, 1], [72, 1], [69, 1], [71, 3], [69, 1], [67, 2], [66, 2], [67, 4],
+      [74, 3], [72, 1], [71, 2], [69, 2], [67, 2], [69, 2], [71, 2], [67, 2], [69, 1], [71, 1], [72, 1], [69, 1], [71, 3], [69, 1], [67, 2], [66, 2], [67, 4],
+      [69, 3], [71, 1], [72, 2], [69, 2], [71, 3], [72, 1], [74, 2], [69, 2], [71, 1], [73, 1], [74, 2], [76, 1], [78, 1], [79, 2], [78, 2], [76, 2], [74, 4],
+      [74, 3], [72, 1], [71, 2], [69, 2], [67, 2], [69, 2], [71, 2], [67, 2], [76, 1], [76, 1], [76, 1], [76, 1], [74, 3], [72, 1], [71, 2], [69, 2], [67, 4]] },
+  { name: 'We Wish You a Merry Christmas', beat: .17, bar: 6, roots: [G3, G3, C3, D3, D3, E3, C3, D3, G3],
+    lead: [[0, 4], [62, 2], [67, 2], [67, 1], [69, 1], [67, 1], [66, 1], [64, 2], [64, 2], [64, 2], [69, 2], [69, 1], [71, 1], [69, 1], [67, 1],
+      [66, 2], [62, 2], [62, 2], [71, 2], [71, 1], [72, 1], [71, 1], [69, 1], [67, 2], [64, 2], [62, 1], [62, 1], [64, 2], [69, 2], [66, 2], [67, 6]] },
+];
+TRACKS.forEach(tr => { tr.steps = []; tr.lead.forEach(([m, d]) => { tr.steps.push([m, d]); for (let i = 1; i < d; i++) tr.steps.push(null); }); const L = tr.roots.length * tr.bar; while (tr.steps.length < L) tr.steps.push(null); tr.len = Math.max(L, tr.steps.length); });
+let trackNo = (+store.get('tc-track') || 0) % TRACKS.length, step = 0, songStart = -1;
+const SONG_SECS = 45;
+function nextTrack() { trackNo = (trackNo + 1) % TRACKS.length; store.set('tc-track', trackNo); step = 0; return TRACKS[trackNo]; }
+function newSong() { nextTrack(); songStart = -1; }
+function music(on) {
+  clearInterval(musTimer); musTimer = null;
+  if (!on || !musOn) return;
+  const tr = TRACKS[trackNo], beat = tr.beat;
+  musTimer = setInterval(() => {
+    try {
+      const a = ac(), t = a.currentTime + .05; if (songStart < 0) songStart = t;
+      for (let k = 0; k < 4; k++, step++) {
+        if (step % tr.bar === 0 && t + k * beat - songStart > SONG_SECS) { nextTrack(); songStart = t + k * beat; music(true); return; }
+        const s = step % tr.len, tt = t + k * beat, st = tr.steps[s], bar = Math.floor(s / tr.bar) % tr.roots.length, inBar = s % tr.bar, root = tr.roots[bar];
+        if (st && st[0]) { note(st[0], tt, beat * st[1] * .92, 'square', .04); note(st[0] + 12, tt, Math.min(.05, beat * .4), 'square', .008); }
+        if (inBar % 2 === 0) note(root + (inBar % 4 === 2 ? 7 : 0), tt, beat * 1.7, 'triangle', .1);
+        if (inBar % 2 === 1) { note(root + 16, tt, beat * .5, 'square', .012); note(root + 19, tt, beat * .5, 'square', .01); }
+        if (inBar % 4 === 0) note(52, tt, .07, 'triangle', .12, -14);
+        if (inBar % 4 === 2) note(98, tt, .025, 'square', .02, -10);
+      }
+    } catch (e) {}
+  }, 4 * beat * 1000);
+}
+
+// ---------- game loop ----------
+let S = null, cur = null, trayFor = -1, lastT = 0, raf = 0;
+function newGame() {
+  queue = []; poofs = [];
+  S = { score: 0, combo: 0, totes: 0, perfect: 0, fixes: 0, missed: {}, missN: 0, over: false, paused: false, interval: 20000, next: 8000, elapsed: 0, lastTick: 0 };
+  spawn(true); spawn(true);
+  nextTote(); hud();
+}
+function nextTote() {
+  const spec = SPECS[rnd(SPECS.length)], N = needs(spec), items = correctItems(N);
+  const r = Math.random(), k = r < .3 ? 0 : r < .8 ? 1 : 2;
+  for (let i = 0; i < k; i++) breakOne(items, N);
+  cur = { N, items, start: items.map(x => ({ ...x })), fixed: [false, false, false, false] };
+  trayFor = -1; $('#tray').classList.add('hidden');
+  renderTag(); renderItems();
+}
+function renderTag() {
+  const N = cur.N, t = $('#tag'); t.textContent = '';
+  const q = document.createElement('canvas'); q.className = 'qr'; q.width = 21; q.height = 21;
+  const g = q.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 21, 21); g.fillStyle = '#111';
+  const fin = (x, y) => { g.fillRect(x, y, 7, 7); g.fillStyle = '#fff'; g.fillRect(x + 1, y + 1, 5, 5); g.fillStyle = '#111'; g.fillRect(x + 2, y + 2, 3, 3); };
+  fin(0, 0); fin(14, 0); fin(0, 14);
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) if (!((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) && Math.random() < .45) g.fillRect(x, y, 1, 1);
+  t.appendChild(q);
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.title = 'Name hidden'; t.appendChild(nm);
+  const add = (cls, a, b) => { const d = document.createElement('div'); d.className = cls; if (b === undefined) d.textContent = a; else { const s = document.createElement('span'); s.textContent = a + ': '; const bb = document.createElement('b'); bb.textContent = b || '—'; d.append(s, bb); } t.appendChild(d); };
+  add('ag', [N.age, N.gender].filter(Boolean).join('  •  '));
+  add('ln', 'Blanket', N.blanket);
+  add('ln', N.n >= 13 ? 'Teen' : 'Stuffed animal', N.stuffed === 'baby' ? 'Baby safe (no eyes)' : N.stuffed === 'any' ? 'Any' : 'Hat & gloves');
+  add('ln', 'Book', [N.level, N.book].filter(Boolean).join('  •  '));
+  add('ln', 'Pajamas', N.size || '');
+  add('org', 'For ' + N.org);
+  const gd = $('#guide'); gd.textContent = '';
+  const h = document.createElement('b'); h.textContent = 'Book guide'; gd.appendChild(h);
+  BOOK_LEVELS.forEach(([, l]) => { const d = document.createElement('div'); if (l === N.level) d.className = 'on'; const a = document.createElement('span'); a.textContent = l; const b = document.createElement('span'); b.textContent = fmtOf(l); d.append(a, b); gd.appendChild(d); });
+}
+function renderItems() {
+  const box = $('#items'); box.textContent = '';
+  cur.items.forEach((it, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'item' + (cur.fixed[i] ? ' fixed' : '') + (it.cat === 'none' ? ' none' : '');
+    const cv = document.createElement('canvas'); drawItem(it, cv);
+    const c = caption(it), cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = c[0]; const sm = document.createElement('small'); sm.textContent = c[1]; cap.appendChild(sm);
+    b.append(cv, cap);
+    b.onclick = () => { if (it.cat === 'none' || S.over) return; openTray(i); };
+    box.appendChild(b);
+  });
+}
+function openTray(i) {
+  sfx('tap'); trayFor = i;
+  const it = cur.items[i], N = cur.N, right = correctFor(i);
+  let opts = [right];
+  if (!same(it, right)) opts.push(it);
+  let guard = 0;
+  while (opts.length < 3 && guard++ < 30) { const d = decoy(right, N); if (!opts.some(o => same(o, d)) && problem(d, N)) opts.push(d); }
+  opts.sort(() => Math.random() - .5);
+  $('#trayq').textContent = 'Swap the ' + caption(it)[0].toLowerCase() + ' for:';
+  const box = $('#opts'); box.textContent = '';
+  opts.forEach(o => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt';
+    const cv = document.createElement('canvas'); drawItem(o, cv); const c = caption(o), cap = document.createElement('div'); cap.textContent = c[0] + ': ' + c[1];
+    b.append(cv, cap); b.onclick = () => choose(i, o); box.appendChild(b);
+  });
+  $('#tray').classList.remove('hidden');
+  $('#tray').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function correctFor(i) {
+  const it = cur.items[i], N = cur.N;
+  if (!problem(it, N)) return { ...it };
+  if (it.cat === 'blanket') return { cat: 'blanket', kind: N.blanket };
+  if (it.cat === 'stuffed') return N.stuffed === 'hat' ? { cat: 'stuffed', kind: 'hat' } : N.stuffed === 'baby' ? { cat: 'stuffed', kind: pickOf(['bunny', 'lamb']) } : { cat: 'stuffed', kind: pickOf(['bear', 'dino']) };
+  if (it.cat === 'book') return { cat: 'book', level: N.level, lang: N.lang === 'Spanish' ? 'Spanish' : N.lang === 'English' ? 'English' : it.lang };
+  if (it.cat === 'pjs') return { cat: 'pjs', size: N.size, style: (PJ_STYLES[N.gender] || PJ_STYLES.Neutral).includes(it.style) ? it.style : pickOf(PJ_STYLES[N.gender] || PJ_STYLES.Neutral) };
+}
+function choose(i, o) {
+  const was = cur.items[i], wasBad = !!problem(was, cur.N), nowBad = !!problem(o, cur.N);
+  $('#tray').classList.add('hidden'); trayFor = -1;
+  if (same(o, was)) { sfx('tap'); return; }
+  cur.items[i] = o;
+  if (!nowBad) { if (wasBad && problem(cur.start[i], cur.N)) { cur.fixed[i] = true; S.fixes++; sfx('fix'); say('Fixed! ' + caption(o)[0] + ' now matches.', 'good'); pop('+FIX', i); } }
+  else { cur.fixed[i] = false; sfx('wrong'); S.score = Math.max(0, S.score - 25); say('That one doesn’t match the tag either. -25', 'bad'); shake($('#items')); }
+  renderItems(); hud();
+}
+function approve() {
+  if (!S || S.over || S.paused) return;
+  const probs = cur.items.map(it => problem(it, cur.N)).filter(Boolean);
+  const fixed = cur.fixed.filter(Boolean).length;
+  S.totes++;
+  if (!probs.length) {
+    S.combo++; S.perfect++;
+    const mult = Math.min(5, 1 + Math.floor(S.combo / 3)), pts = (100 + fixed * 50) * mult;
+    S.score += pts; sfx(fixed ? 'perfect' : 'ok');
+    say(pickOf(['Perfect tote!', 'Nice check!', 'Looks great!', 'Approved!']) + ' +' + pts + (mult > 1 ? '  (combo x' + mult + ')' : ''), 'good');
+    floatAt($('#approve'), '+' + pts);
+    if (!clearOne()) { S.score += 100; S.next = S.interval; say('Table clear! You caught up. +100', 'gold'); floatAt($('#well'), '+100'); }
+  } else {
+    S.combo = 0; S.missN++;
+    probs.forEach(p => { S.missed[p.type] = (S.missed[p.type] || 0) + 1; });
+    S.interval = Math.max(5000, S.interval * 0.85);
+    sfx('miss'); say('Missed: ' + probs.map(p => p.why).join('. ') + '. Totes speed up!', 'bad'); shake($('#board')); floatAt($('#well'), 'Faster!');
+  }
+  hud(); if (!S.over) nextTote();
+}
+function say(t, cls) { const m = $('#msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); }
+function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+function floatAt(el, txt) { const r = el.getBoundingClientRect(), f = document.createElement('div'); f.className = 'float'; f.textContent = txt; f.style.left = (r.left + r.width / 2 - 20) + 'px'; f.style.top = (r.top - 10) + 'px'; document.body.appendChild(f); setTimeout(() => f.remove(), 950); }
+function pop(txt, i) { const el = $('#items').children[i]; if (el) floatAt(el, txt); }
+function hud() {
+  $('#score').textContent = S.score.toLocaleString(); $("#combo").textContent = "x" + Math.min(5, 1 + Math.floor(S.combo / 3)); $('#totes').textContent = S.totes;
+  $('#time').textContent = '1 per ' + Math.round((S.interval || 20000) / 1000) + 's'; $('#tbox').classList.toggle('low', queue.length >= ROOM - 2);
+}
+function loop(now) {
+  const dt = Math.min(100, now - (lastT || now)); lastT = now;
+  if (S && !S.over && !S.paused) {
+    S.elapsed += dt; S.next -= dt;
+    if (S.next <= 0) { S.next += S.interval; S.interval = Math.max(5000, S.interval * 0.97); if (!spawn()) gameOver('TABLE IS FULL'); hud(); }
+    const sec = Math.floor(S.elapsed / 1000); if (!S.over && queue.length >= ROOM - 2 && sec !== S.lastTick) { S.lastTick = sec; sfx('tick'); hud(); }
+  }
+  if (!S || !S.paused) stepTable(dt);
+  drawWell();
+  raf = requestAnimationFrame(loop);
+}
+function gameOver(title) {
+  if (S.over) return;
+  S.over = true; $('#tray').classList.add('hidden'); music(false); sfx('end');
+  const best = Math.max(+store.get('tc-best') || 0, S.score); store.set('tc-best', best);
+  $('#endt').textContent = title;
+  const acc = S.totes ? Math.round(S.perfect / S.totes * 100) : 0;
+  const res = $('#res'); res.textContent = '';
+  [['Score', S.score.toLocaleString()], ['Lasted', Math.floor(S.elapsed / 60000) + ':' + String(Math.floor(S.elapsed / 1000) % 60).padStart(2, '0')], ['Totes', S.totes], ['Right', acc + '%'], ['Fixes', S.fixes], ['Best', best.toLocaleString()]].forEach(([k, v]) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; d.append(b, k); res.appendChild(d); });
+  const m = $('#missed'), keys = Object.keys(S.missed).sort((a, b) => S.missed[b] - S.missed[a]);
+  m.textContent = keys.length ? 'Missed most: ' + keys.map(k => k.toLowerCase() + ' (' + S.missed[k] + ')').join(', ') + '.' : (S.totes ? 'No misses. Every approved tote matched its tag!' : '');
+  $('#end').classList.remove('hidden');
+  renderTop(); offerName();
+}
+function start() {
+  try { ac(); } catch (e) {}
+  $('#start').classList.add('hidden'); $('#end').classList.add('hidden'); $('#hsEnter').classList.add('hidden');
+  $('#paused').classList.add('hidden'); newSong(); newGame(); sfx('start'); setTimeout(() => { if (S && !S.over && !S.paused) music(true); }, 700);
+  say('Check the tote against the tag, fix anything wrong, then approve.');
+}
+function toggles() { $('#sfx').textContent = sfxOn ? 'Sound on' : 'Sound off'; $('#sfx').classList.toggle('off', !sfxOn); $('#mus').textContent = musOn ? 'Music on' : 'Music off'; $('#mus').classList.toggle('off', !musOn); }
+$('#sfx').onclick = () => { sfxOn = !sfxOn; store.set('tc-sfx', sfxOn ? 'on' : 'off'); toggles(); };
+$('#mus').onclick = () => { musOn = !musOn; store.set('tc-mus', musOn ? 'on' : 'off'); toggles(); music(!!S && !S.over && !S.paused); };
+$('#go').onclick = start; $('#again').onclick = start; $('#approve').onclick = approve; $('#cancel').onclick = () => { $('#tray').classList.add('hidden'); trayFor = -1; sfx('tap'); };
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && S && !S.over && !S.paused && $('#start').classList.contains('hidden')) { e.preventDefault(); approve(); } });
+// The Project Night Night sheep, asleep, in 16-bit.
+function drawSheep(cv) {
+  const P = new Px(56, 40), W = '#ffffff', K = '#16161c';
+  [[21, 16, 13, 8], [9, 17, 4, 4], [8, 12, 3, 3], [12, 8, 4, 4], [18, 6, 4, 4], [25, 6, 4, 4], [31, 9, 4, 4], [35, 14, 3, 3], [35, 20, 3, 3], [10, 22, 4, 3], [16, 25, 4, 2], [23, 25, 4, 2], [30, 24, 4, 2]].forEach(([x, y, rx, ry]) => P.ell(x, y, rx, ry, W));
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 56; x++) if (P.get(x, y) === W && ((x + y) % 7 === 0 && y > 18)) P.set(x, y, '#e6e8f2');
+  P.outline(K);
+  [[13, 27, 2, 9], [17, 28, 2, 8], [26, 27, 2, 9], [30, 28, 2, 8]].forEach(([x, y, w, h]) => P.rect(x, y, w, h, K));
+  P.ell(35, 16, 3.5, 2, K); P.ell(48, 15, 4, 2.2, K);
+  P.ell(42, 21, 6.5, 5.5, K); P.ell(46, 25, 5, 4.2, K);
+  P.ell(42, 21, 5.5, 4.5, W); P.ell(46, 25, 4, 3.2, W);
+  P.line(39, 19, 43, 20, K); P.set(40, 21, K); P.set(41, 21, K); P.set(42, 21, K); P.set(39, 18, K); P.set(43, 19, K);
+  P.set(48, 26, K); P.set(48, 25, K);
+  P.paint(cv);
+}
+document.querySelectorAll('canvas.sheep').forEach(drawSheep);
+const best0 = +store.get('tc-best') || 0; if (best0) $('#best0').textContent = 'Best score on this device: ' + best0.toLocaleString();
+// ---------- top five high scores, shared across every screen ----------
+let TOP = [], scoresDb = null, hsPending = null, hsNote = 'Loading high scores...';
+function localTop() { try { const a = JSON.parse(store.get('tc-top') || '[]'); return Array.isArray(a) ? a.filter(r => r && typeof r.score === 'number').slice(0, 5) : []; } catch (e) { return []; } }
+function cleanRow(d) { const n = String(d.name == null ? '' : d.name).slice(0, 12), s = Math.max(0, Math.floor(+d.score || 0)); return { name: n || '???', score: s }; }
+function renderTop() {
+  ['#hs0', '#hsList'].forEach(sel => {
+    const box = $(sel); if (!box) return; box.textContent = '';
+    const h = document.createElement('h3'); h.textContent = 'TOP FIVE'; box.appendChild(h);
+    if (!TOP.length) { const p = document.createElement('p'); p.className = 'hs-note'; p.textContent = hsNote || 'No scores yet. Be the first!'; box.appendChild(p); return; }
+    const ol = document.createElement('ol');
+    TOP.forEach((r, i) => { const li = document.createElement('li'); if (r.mine) li.className = 'mine'; const a = document.createElement('span'); a.className = 'nm'; a.textContent = r.name; const b = document.createElement('span'); b.className = 'sc'; b.textContent = r.score.toLocaleString(); li.append(a, b); ol.appendChild(li); });
+    box.appendChild(ol);
+    if (hsNote && hsNote !== 'Loading high scores...') { const p = document.createElement('p'); p.className = 'hs-note'; p.textContent = hsNote; box.appendChild(p); }
+  });
+}
+function rankFor(score) { if (score <= 0) return -1; const r = TOP.filter(t => t.score >= score).length; return r < 5 ? r + 1 : -1; }
+function offerName() {
+  const box = $('#hsEnter'), rank = rankFor(S.score);
+  if (rank < 0) { box.classList.add('hidden'); hsPending = null; return; }
+  hsPending = { score: S.score, totes: S.totes, right: S.totes ? Math.round(S.perfect / S.totes * 100) : 0 };
+  $('#hsRank').textContent = '#' + rank; $('#hsName').value = store.get('tc-name') || ''; $('#hsMsg').textContent = '';
+  box.classList.remove('hidden'); setTimeout(() => { try { $('#hsName').focus(); $('#hsName').select(); } catch (e) {} }, 300);
+  sfx('line');
+}
+async function saveName() {
+  if (!hsPending) return;
+  const name = $('#hsName').value.replace(/\s+/g, ' ').trim().slice(0, 12);
+  if (!name) { $('#hsMsg').textContent = 'Type a name first.'; return; }
+  const row = { name, score: hsPending.score, totes: hsPending.totes, right: hsPending.right, at: Date.now() };
+  hsPending = null; store.set('tc-name', name); $('#hsSave').disabled = true;
+  if (scoresDb) {
+    try { await scoresDb.add(row); $('#hsMsg').textContent = 'Saved!'; }
+    catch (e) { hsPending = { score: row.score, totes: row.totes, right: row.right }; $('#hsMsg').textContent = e && e.code === 'not_granted' ? 'This screen can only view scores.' : 'Could not save. Try again.'; $('#hsSave').disabled = false; return; }
+  } else {
+    const a = localTop(); a.push({ name, score: row.score }); a.sort((x, y) => y.score - x.score); store.set('tc-top', JSON.stringify(a.slice(0, 5)));
+    TOP = a.slice(0, 5).map(cleanRow); hsNote = 'Scores saved on this screen.'; $('#hsMsg').textContent = 'Saved on this screen.';
+  }
+  TOP.forEach(t => { if (t.name === name && t.score === row.score) t.mine = true; });
+  sfx('perfect'); setTimeout(() => { $('#hsEnter').classList.add('hidden'); $('#hsSave').disabled = false; renderTop(); }, 700); renderTop();
+}
+$('#hsSave').onclick = saveName;
+$('#hsName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); saveName(); } });
+TOP = localTop().map(cleanRow); if (TOP.length) hsNote = 'Scores saved on this screen.';
+renderTop();
+(async () => {
+  const timer = setTimeout(() => { if (!scoresDb) { hsNote = TOP.length ? 'Scores saved on this screen.' : 'No scores yet. Be the first!'; renderTop(); } }, 10000);
+  const local = () => { clearTimeout(timer); hsNote = TOP.length ? 'Scores saved on this screen.' : 'No scores yet. Be the first!'; renderTop(); };
+  let key = '';
+  try { const h = new URLSearchParams(location.hash.slice(1)); key = h.get('k') || localStorage.getItem('pnn-key') || ''; } catch (e) { key = ''; }
+  const cfg = window.PNN_CONFIG && window.PNN_CONFIG.firebase;
+  if (!key || !cfg) { $('#mode').textContent = 'Practice tags. Open the scanner link on this screen once to play with tonight’s real tags.'; local(); return; }
+  try {
+    const B = 'https://www.gstatic.com/firebasejs/10.14.1/';
+    const [App, F, A] = await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-firestore.js'), import(B + 'firebase-auth.js')]);
+    const app = App.initializeApp(cfg, 'game'); const db = F.getFirestore(app);
+    await A.signInAnonymously(A.getAuth(app));
+    try {
+      const r = await F.getDoc(F.doc(db, 'events', key, 'meta', 'roster'));
+      const tsv = r.exists() && r.data().tsv;
+      if (tsv) {
+        const rows = String(tsv).split('\n').filter(Boolean).map(l => l.split('\t')).filter(p => p.length >= 7 && p[2] && p[2] !== 'Test sheet').map(p => [p[2], p[3], p[4], p[5], p[6]]);
+        if (rows.length) { SPECS = rows; SPECS_REAL.loaded = true; $('#mode').textContent = 'Real tags from this year, names left off.'; }
+      }
+    } catch (e) {}
+    if (!SPECS_REAL.loaded) $('#mode').textContent = 'Practice tags.';
+    const col = F.collection(db, 'events', key, 'scores');
+    scoresDb = { add: row => F.addDoc(col, row) }; let first = true;
+    F.onSnapshot(F.query(col, F.orderBy('score', 'desc'), F.limit(5)), snap => {
+      const mine = TOP.filter(t => t.mine).map(t => t.name + '|' + t.score);
+      TOP = snap.docs.map(d => cleanRow(d.data())); TOP.forEach(t => { if (mine.includes(t.name + '|' + t.score)) t.mine = true; });
+      if (!snap.metadata || !snap.metadata.fromCache) { clearTimeout(timer); hsNote = ''; }
+      if (first) { first = false; if (!TOP.length) hsNote = hsNote === 'Loading high scores...' && snap.metadata && snap.metadata.fromCache ? hsNote : ''; }
+      renderTop();
+    }, () => { clearTimeout(timer); hsNote = 'High scores can’t be reached right now.'; renderTop(); });
+  } catch (e) { scoresDb = null; if (!SPECS_REAL.loaded) $('#mode').textContent = 'Practice tags.'; local(); }
+})();
+function setPause(on) {
+  if (!S || S.over) return;
+  S.paused = on; $('#paused').classList.toggle('hidden', !on); $('#pause').textContent = on ? 'Paused' : 'Pause';
+  if (on) { $('#tray').classList.add('hidden'); trayFor = -1; music(false); sfx('tap'); } else { lastT = 0; music(true); sfx('tap'); }
+}
+$('#pause').onclick = () => setPause(!(S && S.paused));
+$('#resume').onclick = () => setPause(false);
+document.addEventListener('keydown', e => { if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && S && !S.over && $('#start').classList.contains('hidden') && document.activeElement !== $('#hsName')) { e.preventDefault(); setPause(!S.paused); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && !S.over && !S.paused && $('#start').classList.contains('hidden')) setPause(true); });
+toggles();
+// A tote in view behind the start screen.
+for (let k = 0; k < 4; k++) spawn(true);
+S = { score: 0, combo: 0, totes: 0, over: true, interval: 20000 }; nextTote(); hud();
+raf = requestAnimationFrame(loop);
+}
+</script>

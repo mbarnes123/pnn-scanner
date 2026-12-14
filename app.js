@@ -238,7 +238,8 @@
     });
     var more = $('#more'); more.textContent = '';
     [['▦', 'Live list', 'Every tote, colored by where it is', function () { go('list'); }],
-     ['?', 'Look up a tote', 'Scan to see where it is', function () { go('scan', { m: 'look' }); }]].forEach(function (x) {
+     ['?', 'Look up a tote', 'Scan to see where it is', function () { go('scan', { m: 'look' }); }],
+     ['★', 'Tote Checker game', 'Spot the mistakes in a tote', function () { location.href = 'game.html'; }]].forEach(function (x) {
       var b = el('button', 'mini'); b.type = 'button';
       b.appendChild(el('span', 'ic', x[0]));
       var t = el('div'); t.appendChild(el('b', null, x[1])); t.appendChild(el('span', null, x[2])); b.appendChild(t);
