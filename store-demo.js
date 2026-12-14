@@ -87,6 +87,7 @@
       },
       getStatus: function (id) { return Promise.resolve(state.st[id] || null); },
       setStatus: function (id, s, by, from) { apply(id, s, by, from); return Promise.resolve(); },
+      setMany: function (ids, s, by, fromMap) { ids.forEach(function (id) { apply(id, s, by, fromMap && fromMap[id]); }); return Promise.resolve(); },
       onPending: function () {},
       onRound: function () {},
       uploadRoster: function () { return Promise.reject(new Error('The demo uses made-up bags only.')); },

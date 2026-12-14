@@ -210,3 +210,6 @@ table.rows .mono{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--m
 .tonebar label{font-weight:700}
 .tonebar select{flex:1;min-width:160px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:16px}
 .tonebar button{padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:700}
+.orgreset{display:flex;flex-direction:column;gap:8px;max-width:520px}
+.orgreset select{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:16px}
+.btn.danger.armed{background:var(--bad);color:#fff}

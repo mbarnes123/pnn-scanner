@@ -161,6 +161,31 @@
         Promise.all([p1, p2]).catch(function (e) { if (opts.onError) opts.onError(e); });
         return Promise.resolve();
       },
+      // Many totes to one status at once (recount of one organization), in batches.
+      setMany: function (ids, s, by, fromMap) {
+        var now = Date.now(), ops = [];
+        var shards = {};
+        ids.forEach(function (id) {
+          var sh = shardOf(id); shards[sh] = shards[sh] || {};
+          shards[sh][id] = { s: s, t: F.serverTimestamp(), ct: now, by: by };
+        });
+        Object.keys(shards).forEach(function (sh) { ops.push(['set', F.doc(db, 'events', key, 'r' + round, sh), shards[sh]]); });
+        ids.forEach(function (id) {
+          ops.push(['log', F.doc(F.collection(db, 'events', key, 'log')),
+            { id: id, from: (fromMap && fromMap[id]) || 0, to: s, by: by, round: round, t: F.serverTimestamp(), ct: now }]);
+        });
+        var chain = Promise.resolve();
+        for (var i = 0; i < ops.length; i += 400) {
+          (function (chunk) {
+            chain = chain.then(function () {
+              var b = F.writeBatch(db);
+              chunk.forEach(function (o) { if (o[0] === 'set') b.set(o[1], o[2], { merge: true }); else b.set(o[1], o[2]); });
+              return track(b.commit());
+            });
+          })(ops.slice(i, i + 400));
+        }
+        return chain;
+      },
       onPending: function (cb) { pendingCb = cb; cb(pending); },
       onRound: function (cb) { roundCbs.push(cb); },
       uploadRoster: function (rows) {

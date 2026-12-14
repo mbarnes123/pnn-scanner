@@ -182,7 +182,7 @@
     ['home', 'scan', 'list', 'setup', 'nokey'].forEach(function (n) { $('#view-' + n).classList.toggle('hidden', n !== v); });
     if (v !== 'scan') stopCamera();
     $('#go-home').classList.toggle('hidden', v === 'home' || v === 'nokey');
-    if (store) ensureSub(v === 'list' || v === 'scan');
+    if (store) ensureSub(v === 'list' || v === 'scan' || v === 'setup');
     if (v === 'list') renderList();
     if (v === 'setup') renderSetup();
     window.scrollTo(0, 0);
@@ -719,13 +719,14 @@
   function closeDlg() { var d = $('#dlg'); if (d.close) d.close(); else d.removeAttribute('open'); }
 
   function onChanges(changes, initial) {
-    if (changes === null) { statuses.clear(); if (view === 'list') renderList(); return; }
+    if (changes === null) { statuses.clear(); if (view === 'list') renderList(); if (view === 'setup') renderOrgReset(); return; }
     changes.forEach(function (c) {
       statuses.set(c[0], c[1]);
       var t = tiles.get(c[0]), st = norm(c[1].s);
       if (t) paintTile(t, st, !initial);
       paintRow(c[0], st);
     });
+    if (view === 'setup' && !orgArmedNow()) { clearTimeout(onChanges._s); onChanges._s = setTimeout(renderOrgReset, 300); }
     if (view === 'list') {
       clearTimeout(onChanges._t);
       onChanges._t = setTimeout(function () { applyFilter(); renderCounts(); }, 150);
@@ -767,6 +768,7 @@
     $('#qr-card').classList.toggle('hidden', !!window.PNN_PREVIEW);
     $('#export').classList.toggle('hidden', !!window.PNN_PREVIEW);
     renderDaysCard();
+    renderOrgReset();
     if (window.PNN_PREVIEW) return;
     $('#sim-card').classList.toggle('hidden', !isDemo);
     var box = $('#qrs'); box.textContent = '';
@@ -789,6 +791,19 @@
   }
 
   // Which organization is filled on which day. Saved with the bag list, so every phone follows it.
+  function orgArmedNow() { return !!(window.__orgArmed && window.__orgArmed()); }
+  function renderOrgReset() {
+    var sel = $('#orgreset-org'); if (!sel) return;
+    var keep = sel.value; sel.textContent = '';
+    var o0 = el('option', null, 'Pick an organization…'); o0.value = ''; sel.appendChild(o0);
+    orgs.forEach(function (og) {
+      var org = og.name, n = 0, done = 0;
+      roster.forEach(function (b, id) { if (b.org === org) { n++; var v = statuses.get(id); if (v && norm(v.s) > 0) done++; } });
+      var o = el('option', null, org + ' (' + done + ' of ' + n + ' scanned)'); o.value = org; sel.appendChild(o);
+    });
+    sel.value = keep;
+    if (window.__orgResetLabel) window.__orgResetLabel();
+  }
   function renderDaysCard() {
     var card = $('#days-card'), tb = $('#days-table');
     card.classList.toggle('hidden', !multiDay());
@@ -879,6 +894,44 @@
       }
       armed = 0; b.textContent = 'Set every tote back to Out';
       store.resetAll().then(function () { toast('All totes are back to Out.'); });
+    };
+    // Reset one organization (for a recount). Two taps, and the button names the org and count.
+    var orgArmed = 0;
+    window.__orgArmed = function () { return orgArmed && Date.now() - orgArmed < 6000; };
+    function orgResetIds() {
+      var org = $('#orgreset-org').value, to = +$('#orgreset-to').value, ids = [], from = {};
+      roster.forEach(function (b, id) {
+        if (b.org !== org) return;
+        var v = statuses.get(id), c = v ? norm(v.s) : 0;
+        if (c > to) { ids.push(id); from[id] = c; }
+      });
+      return { org: org, to: to, ids: ids, from: from };
+    }
+    function orgResetLabel() {
+      var r = orgResetIds(), b = $('#orgreset-go');
+      orgArmed = 0;
+      b.disabled = !r.org || !r.ids.length;
+      b.textContent = !r.org ? 'Pick an organization' : !r.ids.length ? 'Nothing to reset for ' + r.org
+        : 'Set ' + r.ids.length + ' ' + r.org + ' totes back to ' + STATUS[r.to];
+    }
+    $('#orgreset-org').onchange = orgResetLabel;
+    $('#orgreset-to').onchange = orgResetLabel;
+    window.__orgResetLabel = orgResetLabel;
+    $('#orgreset-go').onclick = function () {
+      var r = orgResetIds(), b = $('#orgreset-go');
+      if (!r.ids.length) { orgResetLabel(); return; }
+      if (Date.now() - orgArmed > 6000) {
+        orgArmed = Date.now();
+        b.textContent = 'Tap again to set ' + r.ids.length + ' ' + r.org + ' totes back to ' + STATUS[r.to] + ' on every phone';
+        b.classList.add('armed');
+        setTimeout(function () { if (orgArmed && Date.now() - orgArmed >= 6000) { b.classList.remove('armed'); orgResetLabel(); } }, 6100);
+        return;
+      }
+      b.classList.remove('armed'); b.disabled = true; b.textContent = 'Resetting…';
+      store.setMany(r.ids, r.to, 'Setup: reset ' + r.org, r.from).then(function () {
+        toast(r.ids.length + ' ' + r.org + ' totes are back to ' + STATUS[r.to] + '.', 5000);
+      }).catch(function (e) { toast('Reset failed: ' + (e && e.message || e), 6000); })
+        .then(function () { $('#orgreset-org').value = ''; orgResetLabel(); });
     };
     $('#export').onclick = function () {
       var lines = ['BagID,Seq,Org,Day,Status,Changed,By'];

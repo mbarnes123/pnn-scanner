@@ -108,6 +108,18 @@
       <p>Print these and tape each one at its site. Scanning one with the phone’s camera opens that site’s scanner for that day.</p>
       <div class="qrs" id="qrs"></div>
     </div>
+    <div class="card noprint" id="orgreset-card">
+      <h2>Recount one organization</h2>
+      <p>Lost track of a group? This sets that organization’s totes back so they can be scanned again. It changes every phone and can’t be undone, so it asks for a second tap.</p>
+      <div class="orgreset">
+        <select id="orgreset-org"></select>
+        <select id="orgreset-to">
+          <option value="0">Back to Out (grey), scan again from the start</option>
+          <option value="1">Back to Collected (yellow), only undo Bagged</option>
+        </select>
+        <button class="btn danger" id="orgreset-go" type="button" disabled>Pick an organization</button>
+      </div>
+    </div>
     <div class="card noprint">
       <h2>After the event</h2>
       <div class="acts">
