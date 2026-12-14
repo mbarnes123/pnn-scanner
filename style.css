@@ -206,3 +206,7 @@ table.rows .mono{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--m
 .result.ready .big{font-size:16px;font-weight:700}
 .result.ready .orgtag{font-size:14px}
 .result.ok .id,.result.warn .id,.result.bad .id{font-size:18px;font-weight:700}
+.tonebar{max-width:560px;margin:12px auto 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tonebar label{font-weight:700}
+.tonebar select{flex:1;min-width:160px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:16px}
+.tonebar button{padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:700}

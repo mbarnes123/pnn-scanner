@@ -117,17 +117,28 @@
   function unlockAudio() { try { audio(); } catch (e) {} }
   document.addEventListener('touchend', unlockAudio, { passive: true });
   document.addEventListener('click', unlockAudio);
+  // Each phone picks its own success tone, so phones side by side can tell whose scan it was.
+  var TONES = {
+    chirp: { label: 'Chirp (high, two notes)', seq: [[1568, 0.08, 'square'], [2093, 0.14, 'square']] },
+    dingdong: { label: 'Ding-dong (low)', seq: [[784, 0.16, 'square'], [523, 0.22, 'square']] },
+    triple: { label: 'Triple blip (very high)', seq: [[2637, 0.05, 'square'], [2637, 0.05, 'square'], [2637, 0.05, 'square']] },
+    sweep: { label: 'Swoop up', seq: [[400, 0.3, 'sawtooth', 2000]] },
+    long: { label: 'One long beep', seq: [[1175, 0.4, 'square']] },
+    warble: { label: 'Warble', seq: [[1319, 0.06, 'square'], [880, 0.06, 'square'], [1319, 0.06, 'square'], [880, 0.06, 'square'], [1319, 0.06, 'square']] }
+  };
+  function toneKey() { var k = ls('pnn-tone'); return TONES[k] ? k : 'chirp'; }
   function beep(kind) {
     try {
       var a = audio();
-      // ok: two quick rising chirps. warn: three mid beeps. bad: long low buzz.
-      var seq = kind === 'ok' ? [[1568, 0.08, 'square'], [2093, 0.14, 'square']]
+      // ok: this phone's chosen tone. warn: three mid beeps. bad: long low buzz.
+      var seq = kind === 'ok' ? (TONES[toneKey()] || TONES.chirp).seq
         : kind === 'warn' ? [[988, 0.1, 'square'], [988, 0.1, 'square'], [988, 0.1, 'square']]
         : [[196, 0.45, 'sawtooth']];
       var t = a.currentTime + 0.01;
       seq.forEach(function (n) {
         var o = a.createOscillator(), g = a.createGain();
-        o.type = n[2]; o.frequency.value = n[0];
+        o.type = n[2]; o.frequency.setValueAtTime(n[0], t);
+        if (n[3]) o.frequency.exponentialRampToValueAtTime(n[3], t + n[1]);
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.005);
         g.gain.setValueAtTime(0.9, t + n[1] - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
         o.connect(g); g.connect(comp); o.start(t); o.stop(t + n[1] + 0.01);
@@ -872,6 +883,13 @@
     $('#back').onclick = function () { go('home'); };
     $('#setup-link').onclick = function (e) { e.preventDefault(); go('setup'); };
     $('#undo').onclick = undo;
+    var tsel = $('#tone');
+    if (tsel) {
+      Object.keys(TONES).forEach(function (k) { var o = el('option', null, TONES[k].label); o.value = k; tsel.appendChild(o); });
+      tsel.value = toneKey();
+      tsel.onchange = function () { ls('pnn-tone', tsel.value); beep('ok'); };
+      $('#tone-test').onclick = function () { beep('ok'); };
+    }
     $('#manual').onsubmit = function (e) {
       e.preventDefault();
       var v = $('#manual-id').value.trim().toUpperCase();
