@@ -145,7 +145,23 @@
         t += n[1] + 0.04;
       });
     } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? [80, 50, 80] : kind === 'warn' ? [60, 60, 60, 60, 60] : 400); } catch (e) {}
+    buzz(kind);
+  }
+  // Android: the vibrate call. iPhone (iOS 18+): Safari has no vibrate call, but tapping a
+  // switch-style checkbox gives a short haptic tap, so we tap a hidden one 1-3 times.
+  var hapticLabel = null;
+  function buzz(kind) {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(kind === 'ok' ? [150, 60, 150] : kind === 'warn' ? [80, 60, 80, 60, 80] : 500); return; }
+      if (!hapticLabel) {
+        var inp = document.createElement('input'); inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.id = 'haptic-sw';
+        hapticLabel = document.createElement('label'); hapticLabel.htmlFor = 'haptic-sw';
+        var box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden';
+        box.appendChild(inp); box.appendChild(hapticLabel); document.body.appendChild(box);
+      }
+      var n = kind === 'ok' ? 2 : kind === 'warn' ? 3 : 1;
+      for (var i = 0; i < n; i++) setTimeout(function () { hapticLabel.click(); }, i * 120);
+    } catch (e) {}
   }
 
   // ---------- network indicator ----------
