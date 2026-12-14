@@ -230,3 +230,9 @@ table.rows .mono{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--m
 .orgreset{display:flex;flex-direction:column;gap:8px;max-width:520px}
 .orgreset select{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:16px}
 .btn.danger.armed{background:var(--bad);color:#fff}
+
+/* celebration (8-bit) */
+.party{position:fixed;inset:0;z-index:100;background:#000;cursor:pointer}
+.party canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:crisp-edges;image-rendering:pixelated}
+.party-card{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.party-btn.on{border-color:var(--s3);color:var(--s3)}

@@ -85,6 +85,8 @@
       <input id="f-q" placeholder="Find tote #, code, size or language" autocomplete="off" spellcheck="false">
       <button class="btn" id="f-mode" type="button">Show details</button>
       <button class="btn" id="f-compact" type="button">Fit to screen</button>
+      <button class="btn party-btn" id="f-party" type="button">Celebrations: on</button>
+      <button class="btn" id="f-party-test" type="button">Test celebration</button>
     </div>
     <div class="longest hidden" id="longest"></div>
     <div id="orgs"></div>
@@ -152,6 +154,10 @@
   <div class="set" id="dlg-set"></div>
   <button class="btn close" id="dlg-close" type="button">Close</button>
 </div></dialog>
+<div class="party hidden" id="party" role="status" aria-live="polite">
+  <canvas id="party-canvas"></canvas>
+  <div class="party-card"><h2 id="party-title"></h2><p id="party-sub"></p><p class="tally" id="party-tally"></p></div>
+</div>
 <div class="pop hidden" id="pop" aria-hidden="true">
   <div class="pt" id="pop-title"></div>
   <span class="chip" id="pop-status"></span>
