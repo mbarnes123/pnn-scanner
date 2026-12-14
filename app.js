@@ -725,7 +725,7 @@
       { t: tallyLine, sc: 1, col: PAL.l }
     ];
     $('#party').classList.remove('hidden');
-    var ms = all ? 12000 : 7000;
+    var ms = 15000; // closes by itself after 15 seconds, or sooner on a tap
     runPixel(all ? 'finale' : st.id, lines, oc ? COLOR_HEX[oc] : null, ms);
     if (party.on) chip(all ? 'finale' : st.song);
     clearTimeout(party.timer);
