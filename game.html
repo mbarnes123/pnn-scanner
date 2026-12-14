@@ -113,6 +113,37 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){.float,.shake{animation:none}}
+@media (max-width:600px){
+.wrap{padding-block:6px 0;padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
+.hud{padding:4px 8px;margin-bottom:8px;gap:2px 10px}
+.hud .logo{font-size:16px;gap:6px}.hud .logo .sheep{width:34px;height:24px}
+.hud .stats{font-size:14px;gap:10px;order:3;width:100%;justify-content:space-between}
+.hud .icons{gap:4px}.icon{font-size:12px;padding:2px 6px}
+.board{grid-template-columns:minmax(0,1fr) 100px;grid-template-areas:"card well" "tote tote" "bar bar";gap:8px}
+.cardbox h3,.totebox h3,.wellbox h3,.wellbox .legend{display:none}
+.cardbox,.totebox,.wellbox{padding:6px}
+.tag{padding:16px 8px 6px;font-size:14px;line-height:1.3}
+.tag::before{height:10px}
+.tag .qr{width:34px;height:34px;margin:0 0 2px 6px}
+.tag .nm{width:64px;height:10px;margin:0 0 4px}
+.tag .ag{font-size:15px;margin-bottom:3px}
+.tag .org{margin-top:4px;font-size:12px}
+.guide{margin-top:6px;font-size:12px}
+.guide>b,.guide div:not(.on){display:none}
+.wellbox canvas{max-width:88px}
+.qcount{font-size:15px;margin-top:2px}
+.items{gap:6px}
+.item{flex-direction:row;align-items:center;text-align:left;padding:5px;gap:6px;border-width:2px}
+.item canvas{width:52px;flex:none}
+.item .cap{font-size:14px;min-height:0;line-height:1.2}
+.item .cap small{font-size:12px}
+.item.fixed::after{top:2px;right:2px;font-size:10px}
+.tray{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:12;margin:0;box-shadow:0 -6px 24px rgba(0,0,0,.6)}
+.tray .opts{gap:6px}.tray .opt{font-size:12px;padding:4px}.tray .opt canvas{width:56px}
+.bar{gap:8px;padding:6px 0 calc(8px + env(safe-area-inset-bottom,0px))}
+.approve{font-size:18px;padding:8px 16px;min-height:46px}
+.msg{font-size:14px;min-height:2.4em;line-height:1.25}
+}
 </style>
 
 <div class="wrap">
