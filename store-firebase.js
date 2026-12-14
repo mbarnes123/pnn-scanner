@@ -186,6 +186,20 @@
         }
         return chain;
       },
+      // Live stats: every scan logged since a moment in time, as it arrives.
+      watchLog: function (sinceMs, cb) {
+        var q = F.query(F.collection(db, 'events', key, 'log'), F.where('t', '>=', F.Timestamp.fromMillis(sinceMs)));
+        return F.onSnapshot(q, function (snap) {
+          var add = [];
+          snap.docChanges().forEach(function (ch) {
+            if (ch.type !== 'added') return;
+            var x = ch.doc.data({ serverTimestamps: 'estimate' });
+            if (x.round !== round) return;
+            add.push({ id: x.id, from: x.from, to: x.to, by: x.by || '', t: x.t && x.t.toMillis ? x.t.toMillis() : x.ct });
+          });
+          if (add.length) cb(add);
+        }, function (err) { console.error(err); });
+      },
       onPending: function (cb) { pendingCb = cb; cb(pending); },
       onRound: function (cb) { roundCbs.push(cb); },
       uploadRoster: function (rows) {

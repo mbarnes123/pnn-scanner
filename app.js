@@ -183,6 +183,7 @@
     if (v !== 'scan') stopCamera();
     $('#go-home').classList.toggle('hidden', v === 'home' || v === 'nokey');
     if (store) ensureSub(v === 'list' || v === 'scan' || v === 'setup');
+    if (store) watchLog(v === 'list');
     if (v === 'list') renderList();
     if (v === 'setup') renderSetup();
     window.scrollTo(0, 0);
@@ -657,10 +658,91 @@
       $('#bar' + k).style.width = (100 * tot[k] / all) + '%';
     }
     $('#pct').textContent = Math.round(100 * tot[3] / all) + '% bagged  •  ' + n + ' totes' + (multiDay() ? '  •  ' + dayLabel(day) : '');
-    renderLongest();
+    renderStats();
   }
 
-  function renderLongest() { $('#longest').classList.add('hidden'); } // no timer: a tote that's Out was never scanned
+  // ---------- live stats: paces from the scan log, waits from each Collected tote's scan time ----------
+  var PACE_MIN = 10, WARN_MIN = 5, LATE_MIN = 10;
+  var liveLog = [], unLog = null, logSince = 0;
+  function watchLog(on) {
+    if (on && !unLog && store && store.watchLog) {
+      liveLog = []; logSince = Date.now() - 15 * 60000;
+      unLog = store.watchLog(logSince, function (add) {
+        liveLog = liveLog.concat(add);
+        var cut = Date.now() - 20 * 60000;
+        if (liveLog.length > 400) liveLog = liveLog.filter(function (x) { return x.t >= cut; });
+        clearTimeout(watchLog._t); watchLog._t = setTimeout(renderStats, 200);
+      });
+    }
+    if (!on && unLog) { unLog(); unLog = null; liveLog = []; }
+  }
+  function isUndo(x) { return /\(undo\)$/.test(x.by); }
+  function isManual(x) { return x.by === 'Live list' || x.by.indexOf('Setup') === 0; }
+  function paces(now) {
+    var since = now - PACE_MIN * 60000, c = 0, b = 0;
+    liveLog.forEach(function (x) {
+      if (x.t < since || x.t > now + 60000 || isManual(x)) return;
+      var bag = roster.get(x.id); if (!bag || !inDay(bag)) return;
+      if (isUndo(x)) { if (x.from === 1 && x.to === 0) c--; if (x.from === 3) b--; return; }
+      if (x.from === 0 && x.to === 1) c++;
+      if (x.to === 3 && x.from !== 3) b++;
+    });
+    return { c: Math.max(0, c) / PACE_MIN, b: Math.max(0, b) / PACE_MIN };
+  }
+  function waiting(now) {
+    var list = [];
+    roster.forEach(function (bag) {
+      if (!inDay(bag)) return;
+      var v = statuses.get(bag.id);
+      if (v && norm(v.s) === 1) list.push({ bag: bag, min: v.t ? Math.max(0, (now - v.t) / 60000) : 0 });
+    });
+    return list.sort(function (a, b) { return b.min - a.min; });
+  }
+  function fmtPace(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+  function renderStats() {
+    var box = $('#stats'); if (!box || view !== 'list') return;
+    var now = Date.now(), p = paces(now), w = waiting(now), left = 0;
+    roster.forEach(function (bag) { if (inDay(bag) && statusOf(bag.id) !== 3) left++; });
+    var o5 = w.filter(function (x) { return x.min >= WARN_MIN; }).length, o10 = w.filter(function (x) { return x.min >= LATE_MIN; }).length;
+    var hasPace = !!(store && store.watchLog);
+    $('#st-col').textContent = hasPace ? fmtPace(p.c) + '/min' : '–';
+    $('#st-bag').textContent = hasPace ? fmtPace(p.b) + '/min' : '–';
+    var d = p.c - p.b, trend = !hasPace || (p.c === 0 && p.b === 0) ? 'No scans in the last 10 min' :
+      d > 0.5 ? '▲ Line at QC growing' : d < -0.5 ? '▼ Line at QC shrinking' : '● Keeping pace';
+    $('#st-trend').textContent = trend;
+    $('#st-trend').className = d > 0.5 && hasPace ? 'up' : '';
+    $('#st-wait').textContent = w.length;
+    $('#st-waitsub').textContent = o5 ? o5 + ' over 5 min  •  ' + o10 + ' over 10' : 'None over 5 min';
+    $('#stat-wait').className = 'stat' + (o10 ? ' late' : o5 ? ' warn' : '');
+    if (!left) { $('#st-end').textContent = 'Done'; $('#st-endsub').textContent = 'Every tote bagged'; }
+    else if (p.b > 0.05) {
+      $('#st-end').textContent = clock(now + left / p.b * 60000);
+      $('#st-endsub').textContent = left + ' not bagged yet';
+    } else { $('#st-end').textContent = '–'; $('#st-endsub').textContent = left + ' not bagged yet'; }
+    renderLongest(w, now);
+  }
+  function renderLongest(w, now) {
+    now = now || Date.now(); w = w || waiting(now);
+    var age = {};
+    w.forEach(function (x) { age[x.bag.id] = x.min; });
+    tiles.forEach(function (t, id) {
+      var m = age[id];
+      t.classList.toggle('w5', m !== undefined && m >= WARN_MIN && m < LATE_MIN);
+      t.classList.toggle('w10', m !== undefined && m >= LATE_MIN);
+      var r = rows.get(id);
+      if (r) { r.classList.toggle('w5', m !== undefined && m >= WARN_MIN && m < LATE_MIN); r.classList.toggle('w10', m !== undefined && m >= LATE_MIN); }
+    });
+    var box = $('#longest'), old = w.filter(function (x) { return x.min >= WARN_MIN; }).slice(0, 6);
+    box.textContent = '';
+    box.classList.toggle('hidden', !old.length);
+    if (!old.length) return;
+    box.appendChild(el('b', null, 'Collected but not bagged, longest first'));
+    old.forEach(function (x) {
+      var b = el('button', x.min >= LATE_MIN ? 'late' : 'warn', '#' + x.bag.seq + '  ' + x.bag.org + '  •  ' + Math.floor(x.min) + ' min');
+      b.type = 'button'; b.onclick = function () { openBag(x.bag.id); };
+      box.appendChild(b);
+    });
+  }
 
   function applyFilter() {
     var q = filter.q.trim().toUpperCase().replace(/\s+/g, ' ');
@@ -1004,7 +1086,7 @@
       if (k) { ls('pnn-key', k); nav.set('k', k); try { location.hash = nav.toString(); } catch (x) {} location.reload(); }
     };
     wireSetup();
-    setInterval(function () { if (view === 'list') renderLongest(); }, 30000);
+    setInterval(function () { if (view === 'list') renderStats(); }, 15000);
   }
 
   function start() {

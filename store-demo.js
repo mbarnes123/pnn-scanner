@@ -51,7 +51,7 @@
   function save(state) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
   window.PNNDemoStore = function () {
-    var state = load(), subs = [], chan = null, simTimer = null, roster = makeRoster();
+    var state = load(), subs = [], logSubs = [], chan = null, simTimer = null, roster = makeRoster();
     // Made-up groups G, I, O and S stand in for the four organizations filled on the first day.
     var days = { days: [{ id: '2026-12-13', label: 'Sun Dec 13' }, { id: '2026-12-14', label: 'Mon Dec 14' }],
       assign: { 'Group G': '2026-12-13', 'Group I': '2026-12-13', 'Group O': '2026-12-13', 'Group S': '2026-12-13' },
@@ -74,6 +74,7 @@
       save(state);
       if (chan) chan.postMessage({ type: 'set', id: id, v: v });
       emit([[id, v]]);
+      logSubs.forEach(function (cb) { cb([{ id: id, from: from, to: s, by: by, t: v.t }]); });
     }
 
     return {
@@ -97,6 +98,11 @@
         emit(null); return Promise.resolve();
       },
       exportLog: function () { return Promise.resolve(state.log.slice()); },
+      watchLog: function (sinceMs, cb) {
+        logSubs.push(cb);
+        cb(state.log.filter(function (x) { return x.t >= sinceMs; }));
+        return function () { logSubs = logSubs.filter(function (x) { return x !== cb; }); };
+      },
       // Demo only: moves random bags along so the live list has something to show.
       simulate: function (on, speedMs) {
         clearInterval(simTimer); simTimer = null;
