@@ -662,7 +662,7 @@
   }
 
   // ---------- live stats: paces from the scan log, waits from each Collected tote's scan time ----------
-  var PACE_MIN = 10, WARN_MIN = 5, LATE_MIN = 10;
+  var PACE_MIN = 5, WARN_MIN = 5, LATE_MIN = 10;
   var liveLog = [], unLog = null, logSince = 0;
   function watchLog(on) {
     if (on && !unLog && store && store.watchLog) {
@@ -707,7 +707,7 @@
     var hasPace = !!(store && store.watchLog);
     $('#st-col').textContent = hasPace ? fmtPace(p.c) + '/min' : '–';
     $('#st-bag').textContent = hasPace ? fmtPace(p.b) + '/min' : '–';
-    var d = p.c - p.b, trend = !hasPace || (p.c === 0 && p.b === 0) ? 'No scans in the last 10 min' :
+    var d = p.c - p.b, trend = !hasPace || (p.c === 0 && p.b === 0) ? 'No scans in the last 5 min' :
       d > 0.5 ? '▲ Line at QC growing' : d < -0.5 ? '▼ Line at QC shrinking' : '● Keeping pace';
     $('#st-trend').textContent = trend;
     $('#st-trend').className = d > 0.5 && hasPace ? 'up' : '';
